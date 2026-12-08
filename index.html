@@ -91,10 +91,15 @@ if("serviceWorker" in navigator && window.isSecureContext){
     text-shadow:0 1px 10px rgba(0,0,0,.7)}
   .hero-bar{position:relative;z-index:1;height:6px;background:linear-gradient(90deg,var(--wine) 0 55%,#e8b32a 55% 100%)}
   @media(max-width:640px){
-    .hero img.cover{height:400px;object-position:50% 22%}
-    .hero-in{padding-bottom:20px}
-    .hero h1{font-size:58px}
-    .hero p{font-size:15px}
+    /* no celular a capa empilha: foto em cima e, abaixo dela, o título e o
+       texto de boas-vindas sobre o fundo preto — sem sobrepor a imagem,
+       sem cortar título, texto ou foto */
+    .hero{display:flex;flex-direction:column}
+    .hero img.cover{height:clamp(250px,74vw,330px);object-position:50% 20%}
+    .hero::after{background:linear-gradient(to top,rgba(8,6,4,.94) 0 42%,rgba(8,6,4,.38) 52%,rgba(8,6,4,0) 62%)}
+    .hero-in{position:relative;padding:16px 16px 22px}
+    .hero h1{font-size:54px}
+    .hero p{font-size:15.5px;max-width:none}
   }
 
   /* ---------- música: player de áudio discreto no topo, sem vídeo ----------
@@ -655,6 +660,7 @@ if("serviceWorker" in navigator && window.isSecureContext){
   .topnav a{flex:1 1 28%;display:flex;align-items:center;justify-content:center;min-height:44px;
     padding:8px 12px;border-radius:10px;color:#f3ead9;text-decoration:none;font-weight:700;font-size:14.5px;white-space:nowrap}
   @media(min-width:900px){.topnav a{flex-basis:12%;padding:8px 4px;font-size:14px}}
+  @media(max-width:640px){.topnav a{flex-basis:30%;padding:8px 6px;font-size:14px}}
   .topnav a:hover,.topnav a:focus-visible{background:rgba(232,179,42,.18);color:#f3dfae}
   .topnav a.cta{background:#e8b32a;color:#17130a}
   .responsible{display:flex;gap:12px;align-items:center;background:var(--wine);color:#fff;
@@ -1063,8 +1069,13 @@ if("serviceWorker" in navigator && window.isSecureContext){
   .install-status{margin:10px 0 0;color:#f3dfae;font-size:14px;font-weight:600}
   .install-status:empty{display:none}
   @media(max-width:520px){
-    .install-app{gap:11px;padding:14px}
-    .install-app .app-icon{width:48px;height:48px;border-radius:12px}
+    /* no celular: ícone e botão de fechar numa linha só, e o texto com os
+       botões ocupando a largura toda do cartão — nada espremido nem cortado */
+    .install-app{flex-wrap:wrap;gap:10px 12px;padding:14px}
+    .install-app .app-icon{order:1;width:46px;height:46px;border-radius:12px}
+    .install-dismiss{order:2;margin-left:auto}
+    .install-app-main{order:3;flex:1 1 100%}
+    .install-app h2{font-size:25px}
     .install-btn,.install-how-btn{flex:1 1 100%}
   }
   /* tela de abertura ao abrir pelo ícone do aplicativo */
@@ -1092,6 +1103,34 @@ if("serviceWorker" in navigator && window.isSecureContext){
     font-size:14.5px;pointer-events:none;transition:.25s;z-index:9;max-width:92vw;text-align:center}
   .toast.show{opacity:1;transform:translate(-50%,0)}
   @media (prefers-reduced-motion: reduce){.toast{transition:none}}
+
+  /* ---------- ajustes finos de enquadramento em telas bem estreitas ---------- */
+  @media(max-width:520px){
+    .conf{padding:12px}
+    .conf table{font-size:13.5px}
+    .conf th,.conf td{padding:4px 4px}
+    .conf td.seed{width:24px}
+    .panel{padding:14px}
+    .game{padding:13px}
+    .fun-head{padding:14px}
+    .fun-head h2{font-size:29px}
+    .fun-body{padding:12px 14px 16px}
+    .player-search h2{font-size:29px}
+    .daily-head{padding:14px 14px 12px}
+    .daily-head h2{font-size:29px}
+    .daily-legs{padding-left:14px;padding-right:14px}
+    .daily-how{padding-left:14px;padding-right:14px}
+    .daily-actions{margin-left:14px;margin-right:14px}
+    .daily-note,.daily-empty{padding-left:14px;padding-right:14px}
+    .daily-result{margin-left:14px;margin-right:14px}
+  }
+  @media(max-width:380px){
+    .wrap{padding:0 12px 40px}
+    .topnav{margin:0 -12px 14px}
+    .hero-in{padding-left:12px;padding-right:12px}
+    .hero h1{font-size:48px}
+    .music .mbtn{width:40px;height:40px}
+  }
 </style>
 </head>
 <body>

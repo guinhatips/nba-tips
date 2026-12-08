@@ -868,6 +868,30 @@ if("serviceWorker" in navigator && window.isSecureContext){
   .daily-actions .btn-ghost{flex:1 1 200px;min-height:50px;font-size:15px}
   .daily-status{flex:1 1 100%;color:var(--muted);font-size:13.5px;font-weight:600}
   .daily-status:empty{display:none}
+  .daily-vote{margin:12px 18px 0;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
+  .daily-vote[hidden]{display:none}
+  .daily-vote-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .daily-vote-head h3{font-family:"Barlow Condensed",sans-serif;font-size:24px;font-weight:700;line-height:1;margin:0;text-transform:uppercase;letter-spacing:.4px}
+  .daily-vote-total{color:var(--muted);font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+  .daily-vote-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+  .vote-btn{min-height:52px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);font-weight:800;font-size:16px;color:var(--ink);cursor:pointer;font-variant-numeric:tabular-nums}
+  .vote-btn small{display:block;font-size:12.5px;font-weight:700;color:var(--muted);margin-top:2px}
+  .vote-btn.is-confio{border-color:var(--green)}
+  .vote-btn.is-nao{border-color:var(--red)}
+  .vote-btn.is-mine-confio{background:var(--green-bg);border-color:var(--green)}
+  .vote-btn.is-mine-nao{background:var(--red-bg);border-color:var(--red)}
+  .vote-btn:disabled{cursor:default;opacity:.92}
+  .vote-btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  .vote-bar{display:flex;height:10px;border-radius:999px;overflow:hidden;background:var(--red-bg);margin-top:12px;border:1px solid var(--line)}
+  .vote-bar-confio{background:var(--green);height:100%;min-width:0;transition:width .3s ease}
+  .vote-summary{margin:8px 0 0;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+  .vote-note{margin:4px 0 0;color:var(--muted);font-size:12.5px;font-weight:600}
+  .vote-note:empty{display:none}
+  .btn-whats{flex:1 1 200px;min-height:50px;border:0;border-radius:12px;background:#128c4a;color:#fff;font-weight:700;font-size:15px;cursor:pointer;padding:9px 16px}
+  .btn-whats:hover{background:#0e733d}
+  .btn-whats:disabled{opacity:.45;cursor:default}
+  @media(max-width:520px){.daily-vote{margin-left:14px;margin-right:14px;padding:12px}.daily-vote-btns{grid-template-columns:1fr 1fr}.vote-btn{font-size:15px;padding:9px 8px}}
+  @media (prefers-reduced-motion: reduce){.vote-bar-confio{transition:none}}
   .daily-note{color:var(--muted);font-size:13px;margin:0;padding:8px 18px 16px}
   .daily-empty{color:var(--muted);font-size:15px;margin:0;padding:16px 18px}
   /* bilhete encerrado: resultado final e apuração de cada perna */
@@ -1280,8 +1304,22 @@ if("serviceWorker" in navigator && window.isSecureContext){
       </div>
       <p class="daily-how">Um bilhete por dia, com <strong>4 seleções</strong> escolhidas só entre as linhas 80%+ verificadas dos jogos de hoje — linhas de pontos, rebotes ou assistências que bateram em pelo menos 6 dos últimos 7 jogos jogados. Entram as mais fortes da lista (hoje: uma linha 7/7 e três 6/7). Jogador em dúvida, fora ou só alternativa provável fica fora.</p>
       <ol class="daily-legs" id="daily-legs"></ol>
+      <div class="daily-vote" id="daily-vote" hidden>
+        <div class="daily-vote-head">
+          <h3>A galera confia?</h3>
+          <span class="daily-vote-total" id="vote-total">Voto da galera neste bilhete</span>
+        </div>
+        <div class="daily-vote-btns">
+          <button class="vote-btn is-confio" id="vote-confio" type="button">Confio <span id="vote-confio-count">· —</span><small id="vote-confio-pct"></small></button>
+          <button class="vote-btn is-nao" id="vote-nao" type="button">Não confio <span id="vote-nao-count">· —</span><small id="vote-nao-pct"></small></button>
+        </div>
+        <div class="vote-bar" aria-hidden="true"><div class="vote-bar-confio" id="vote-bar-confio" style="width:0%"></div></div>
+        <p class="vote-summary" id="vote-summary" role="status">Carregando os votos da galera…</p>
+        <p class="vote-note" id="vote-note"></p>
+      </div>
       <div class="daily-actions" id="daily-actions">
-        <button class="btn-add" id="daily-copy" type="button" disabled>Copiar bilhete do dia</button>
+        <button class="btn-add" id="daily-copy" type="button" disabled>Copiar bilhete</button>
+        <button class="btn-whats" id="daily-whats" type="button" disabled>Compartilhar no WhatsApp</button>
         <button class="btn-ghost" id="daily-use" type="button" disabled>Usar no formulário de aposta</button>
         <span class="daily-status" id="daily-status" role="status"></span>
       </div>
@@ -4458,6 +4496,7 @@ if("serviceWorker" in navigator && window.isSecureContext){
     var estEl = document.getElementById("daily-est");
     var copyBtn = document.getElementById("daily-copy");
     var useBtn = document.getElementById("daily-use");
+    var whatsBtn = document.getElementById("daily-whats");
     var statusEl = document.getElementById("daily-status");
     var MIN_LINE = [9.5, 4.5, 3.5, 1.5]; /* pts, reb, ast, bolas de 3 */
     var TARGET = 1.80, STOP_AT = 1.75, MIN_LEGS = 4, MAX_LEGS = 6;
@@ -4584,6 +4623,159 @@ if("serviceWorker" in navigator && window.isSecureContext){
       + "\nConfirma a odd final na casa antes de apostar — a estimada é cálculo do histórico, não cotação.";
     copyBtn.disabled = false;
     useBtn.disabled = false;
+    if(whatsBtn) whatsBtn.disabled = false;
+    /* ---- Compartilhar no WhatsApp: texto do bilhete + link do site ---- */
+    var SITE_LINK = "https://guinhatips.github.io/nba-tips/";
+    var shareText = ticketText + "\n\nConfere no Guinha Tips: " + SITE_LINK;
+    if(whatsBtn){
+      whatsBtn.addEventListener("click", function(){
+        var url = "https://wa.me/?text=" + encodeURIComponent(shareText);
+        window.open(url, "_blank", "noopener");
+        statusEl.textContent = "Abrindo o WhatsApp com o bilhete do dia…";
+      });
+    }
+    /* ---- Voto da galera no Bilhete do dia ----
+       Um voto por bilhete (pela data) neste aparelho, guardado no
+       registro local. A contagem compartilhada vai e volta do mesmo
+       Apps Script da planilha "Placar Quem é o Jogador - NBA Tips":
+       action=votos lê a contagem do bilhete da data e action=vote
+       registra o voto (data + confio/nao). Se o endpoint não
+       responder, vale só a contagem local deste aparelho, com aviso
+       — nenhuma contagem é inventada. No dia seguinte, com uma data
+       nova, a contagem e o direito de votar recomeçam do zero. */
+    var VOTE_API = "https://script.google.com/macros/s/AKfycbzJCJg4_AFOdm_D1_qTSSXilMu8E_UNESv8Cruj0MxQaRrjkX5LoHfjvktIUu4QHVgE/exec";
+    var VOTE_KEY = "guinha-bilhete-voto-v1";
+    var voteBox = document.getElementById("daily-vote");
+    var voteConfioBtn = document.getElementById("vote-confio");
+    var voteNaoBtn = document.getElementById("vote-nao");
+    var voteConfioCount = document.getElementById("vote-confio-count");
+    var voteNaoCount = document.getElementById("vote-nao-count");
+    var voteConfioPct = document.getElementById("vote-confio-pct");
+    var voteNaoPct = document.getElementById("vote-nao-pct");
+    var voteBar = document.getElementById("vote-bar-confio");
+    var voteSummary = document.getElementById("vote-summary");
+    var voteNote = document.getElementById("vote-note");
+    var voteTotalEl = document.getElementById("vote-total");
+    function readMyVote(){
+      try{
+        var raw = window.localStorage.getItem(VOTE_KEY);
+        if(!raw) return "";
+        var obj = JSON.parse(raw);
+        if(obj && obj.date === dateIso && (obj.voto === "confio" || obj.voto === "nao")) return obj.voto;
+      }catch(e){}
+      return "";
+    }
+    function saveMyVote(voto){
+      try{ window.localStorage.setItem(VOTE_KEY, JSON.stringify({date: dateIso, voto: voto})); }catch(e){}
+    }
+    var myVote = readMyVote();
+    function localCounts(){
+      return {confio: myVote === "confio" ? 1 : 0, nao: myVote === "nao" ? 1 : 0};
+    }
+    function renderVotes(confio, nao, mode){
+      var total = confio + nao;
+      var pc = total ? Math.round(confio / total * 100) : 0;
+      var pn = total ? 100 - pc : 0;
+      if(voteConfioCount) voteConfioCount.textContent = "· " + confio;
+      if(voteNaoCount) voteNaoCount.textContent = "· " + nao;
+      if(voteConfioPct) voteConfioPct.textContent = total ? pc + "% da galera" : "";
+      if(voteNaoPct) voteNaoPct.textContent = total ? pn + "% da galera" : "";
+      if(voteBar) voteBar.style.width = (total ? pc : 0) + "%";
+      if(voteTotalEl) voteTotalEl.textContent = total
+        ? total + (total === 1 ? " voto" : " votos") + " neste bilhete (" + dateLabel + ")"
+        : "Nenhum voto ainda neste bilhete (" + dateLabel + ")";
+      if(voteSummary){
+        voteSummary.textContent = total
+          ? "Confio " + confio + " · Não confio " + nao + " — " + pc + "% confiam neste bilhete."
+          : "Seja o primeiro a votar neste bilhete.";
+      }
+      if(voteNote){
+        if(mode === "fail") voteNote.textContent = "A contagem da galera não carregou agora — mostrando só o voto deste aparelho.";
+        else if(mode === "shared") voteNote.textContent = myVote ? "Seu voto já foi registrado neste bilhete — um voto por aparelho, por bilhete." : "Um voto por aparelho, neste bilhete. Amanhã, com o bilhete novo, a contagem recomeça.";
+        else voteNote.textContent = "";
+      }
+      var lock = !!myVote;
+      if(voteConfioBtn){
+        voteConfioBtn.disabled = lock;
+        voteConfioBtn.classList.toggle("is-mine-confio", myVote === "confio");
+        voteConfioBtn.setAttribute("aria-pressed", myVote === "confio" ? "true" : "false");
+      }
+      if(voteNaoBtn){
+        voteNaoBtn.disabled = lock;
+        voteNaoBtn.classList.toggle("is-mine-nao", myVote === "nao");
+        voteNaoBtn.setAttribute("aria-pressed", myVote === "nao" ? "true" : "false");
+      }
+    }
+    function parseVoteCounts(data){
+      if(!data || typeof data !== "object") return null;
+      function pick(obj, keys){
+        for(var i = 0; i < keys.length; i++){
+          if(obj[keys[i]] !== undefined && obj[keys[i]] !== null && !isNaN(Number(obj[keys[i]]))) return Number(obj[keys[i]]);
+        }
+        return null;
+      }
+      var inner = data.votos || data.counts || data.result || data;
+      var c = pick(inner, ["confio", "sim", "yes", "confiam"]);
+      var n = pick(inner, ["nao", "naoConfio", "nao_confio", "no", "naoconfiam"]);
+      if(c === null && n === null){
+        /* procura por qualquer chave parecida na resposta */
+        Object.keys(inner).forEach(function(k){
+          var lk = k.toLowerCase();
+          if(c === null && /confio|sim|yes/.test(lk) && !/nao|não|no/.test(lk) && !isNaN(Number(inner[k]))) c = Number(inner[k]);
+          if(n === null && /nao|não/.test(lk) && !isNaN(Number(inner[k]))) n = Number(inner[k]);
+        });
+      }
+      if(c === null && n === null) return null;
+      return {confio: c || 0, nao: n || 0};
+    }
+    function fetchVotes(){
+      if(!voteBox) return Promise.resolve(null);
+      var ctrl = ("AbortController" in window) ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function(){ try{ ctrl.abort(); }catch(e){} }, 9000) : null;
+      return fetch(VOTE_API + "?action=votos&data=" + encodeURIComponent(dateIso), ctrl ? {signal: ctrl.signal} : {})
+        .then(function(resp){ if(timer) clearTimeout(timer); if(!resp || !resp.ok) throw new Error("votos indisponíveis"); return resp.json(); })
+        .then(function(data){ var counts = parseVoteCounts(data); if(!counts) throw new Error("resposta de votos inválida"); return counts; });
+    }
+    function loadVotes(){
+      fetchVotes().then(function(counts){
+        renderVotes(counts.confio, counts.nao, "shared");
+      }).catch(function(){
+        var lc = localCounts();
+        renderVotes(lc.confio, lc.nao, "fail");
+      });
+    }
+    function castVote(voto){
+      if(myVote) return;
+      myVote = voto;
+      saveMyVote(voto);
+      var lc = localCounts();
+      renderVotes(lc.confio, lc.nao, "local");
+      if(voteSummary) voteSummary.textContent = "Voto registrado neste aparelho — enviando pra contagem da galera…";
+      var ctrl = ("AbortController" in window) ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function(){ try{ ctrl.abort(); }catch(e){} }, 9000) : null;
+      fetch(VOTE_API + "?action=vote&data=" + encodeURIComponent(dateIso) + "&voto=" + encodeURIComponent(voto), ctrl ? {signal: ctrl.signal} : {})
+        .then(function(resp){ if(timer) clearTimeout(timer); if(!resp || !resp.ok) throw new Error("envio falhou"); return resp.text(); })
+        .then(function(text){
+          var counts = null;
+          try{ counts = parseVoteCounts(JSON.parse(text)); }catch(e){}
+          if(counts){ renderVotes(counts.confio, counts.nao, "shared"); }
+          else loadVotes();
+        })
+        .catch(function(){
+          var c2 = localCounts();
+          renderVotes(c2.confio, c2.nao, "fail");
+          if(voteSummary) voteSummary.textContent = "Seu voto ficou registrado neste aparelho.";
+        });
+    }
+    if(voteBox){
+      voteBox.hidden = false;
+      var start = localCounts();
+      renderVotes(start.confio, start.nao, "loading");
+      if(voteSummary) voteSummary.textContent = "Carregando os votos da galera…";
+      if(voteConfioBtn) voteConfioBtn.addEventListener("click", function(){ castVote("confio"); });
+      if(voteNaoBtn) voteNaoBtn.addEventListener("click", function(){ castVote("nao"); });
+      loadVotes();
+    }
     copyBtn.addEventListener("click", function(){
       function done(ok){
         statusEl.textContent = ok

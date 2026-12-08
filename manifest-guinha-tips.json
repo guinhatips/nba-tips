@@ -1,0 +1,82 @@
+{
+  "name": "Guinha Tips",
+  "short_name": "guinhatips",
+  "description": "Estatísticas da NBA para montar suas apostas: jogos do dia, quintetos prováveis, números de cada jogador, linhas 80%+, classificação, líderes e controle de bilhetes.",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "id": "./?app=guinha-tips",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "background_color": "#111010",
+  "theme_color": "#111010",
+  "categories": [
+    "sports",
+    "entertainment"
+  ],
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "app-icon-guinha-tips-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "app-icon-guinha-tips-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "app-icon-guinha-tips-maskable-512.png",
+      "type": "image/png"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Jogos do dia",
+      "short_name": "Jogos",
+      "description": "Jogos de hoje, quintetos prováveis e desfalques",
+      "url": "./#jogos",
+      "icons": [
+        {
+          "sizes": "192x192",
+          "src": "app-icon-guinha-tips-192.png",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Bilhete do dia",
+      "short_name": "Bilhete",
+      "description": "Bilhete diário com as linhas 80%+ mirando odd 1,80",
+      "url": "./#bilhete-do-dia",
+      "icons": [
+        {
+          "sizes": "192x192",
+          "src": "app-icon-guinha-tips-192.png",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Nova aposta",
+      "short_name": "Apostar",
+      "description": "Registrar um novo bilhete",
+      "url": "./#nova-aposta",
+      "icons": [
+        {
+          "sizes": "192x192",
+          "src": "app-icon-guinha-tips-192.png",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

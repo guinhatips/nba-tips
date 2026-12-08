@@ -730,6 +730,24 @@ if("serviceWorker" in navigator && window.isSecureContext){
     font-size:12.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;border-radius:999px;padding:4px 11px}
   .score-line .soon{background:var(--pend-bg);color:var(--pend-ink);font-family:"Barlow",sans-serif;
     font-size:12.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;border-radius:999px;padding:4px 11px}
+  /* ---------- placar ao vivo (NBA, buscado no navegador do visitante) ---------- */
+  .live-badge{display:inline-flex;align-items:center;gap:7px;background:var(--red);color:#fff;
+    font-family:"Barlow",sans-serif;font-size:12.5px;font-weight:800;letter-spacing:.06em;
+    text-transform:uppercase;border-radius:999px;padding:4px 12px}
+  @media (prefers-color-scheme: dark){.live-badge{background:#c0271b;color:#fff}}
+  .live-badge i{width:8px;height:8px;border-radius:50%;background:#fff;flex:none;
+    animation:livepulse 1.2s ease-in-out infinite}
+  @keyframes livepulse{0%,100%{opacity:1}50%{opacity:.25}}
+  @media (prefers-reduced-motion: reduce){.live-badge i{animation:none}}
+  .live-clock{font-size:20px;color:var(--wine)}
+  @media (prefers-color-scheme: dark){.live-clock{color:#ff8a7a}}
+  .live-src{color:var(--muted);font-size:12.5px;font-weight:600;margin-top:4px}
+  .matchup.live-clickable{cursor:pointer}
+  .matchup.live-clickable:hover .team{text-decoration:underline dotted var(--gold) 2px;text-underline-offset:4px}
+  .matchup.live-clickable:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:8px}
+  .matchup.live-clickable[aria-expanded="true"] .box-toggle .chev{transform:rotate(180deg)}
+  .live-box .box-live-tag{color:var(--red);font-size:20px}
+  @media (prefers-color-scheme: dark){.live-box .box-live-tag{color:#ff8a7a}}
   .game.flash{outline:3px solid var(--gold);outline-offset:2px}
   .final-mark{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
   .final-mark:empty{display:none}
@@ -1350,6 +1368,7 @@ if("serviceWorker" in navigator && window.isSecureContext){
         <li><strong>Dúvida em Memphis:</strong> Cedric Coward (panturrilha). Jerami Grant (panturrilha) e Scotty Pippen Jr. (lombar) têm status divergente entre fontes — o relatório oficial da NBA os traz como questionáveis, mas ESPN e Tony's Picks os listam como fora; o status final só sai perto do jogo.</li>
       </ul>
     </div>
+    <p class="nba-note"><strong>Placar ao vivo:</strong> durante os jogos de hoje, o placar e as estatísticas dos jogadores atualizam sozinhos a cada 45 segundos, direto da NBA, com o selo <strong>AO VIVO</strong> — toca no confronto pra ver os pontos por quarto e os números de cada jogador. Fora do horário de jogo, ou se a fonte ao vivo não responder, vale a foto do dia desta página.</p>
     <div class="games">
 
       <article class="game" id="game-bos-atl" data-teams="BOS ATL" data-tip="2026-12-08T21:00:00-03:00">
@@ -5015,6 +5034,270 @@ if("serviceWorker" in navigator && window.isSecureContext){
     }
     matchup.insertAdjacentElement("afterend", line);
   });
+})();
+</script>
+
+<script>
+(function(){
+  "use strict";
+  /* Placar e estatísticas AO VIVO da NBA: o navegador do visitante busca os
+     endpoints públicos de dados ao vivo da NBA (cdn.nba.com) e atualiza os
+     cartões dos jogos de hoje sem recarregar a página. Se a fonte não
+     responder ou não tiver o jogo, o cartão fica com a foto do dia (o
+     comportamento de sempre) — nada é inventado. */
+  var SB_URL = "https://cdn.nba.com/static/json/liveData/scoreboard/todaysScoreboard_00.json";
+  var BX_URL = "https://cdn.nba.com/static/json/liveData/boxscore/boxscore_";
+  var POLL_LIVE = 45000;   /* com jogo ao vivo (ou prestes a começar): 45s */
+  var POLL_IDLE = 300000;  /* longe do horário do jogo: 5 min */
+  var MAX_FAIL = 5;
+  if(!window.fetch) return;
+  var states = [];
+  document.querySelectorAll("#day-hoje .game[data-teams]").forEach(function(card){
+    var parts = (card.getAttribute("data-teams") || "").split(/\s+/);
+    if(parts.length < 2) return;
+    states.push({card:card, away:parts[0], home:parts[1], gameId:null, status:0,
+      game:null, flipped:false, box:null, boxOpen:false, boxBusy:false, lastBox:0});
+  });
+  if(!states.length) return;
+
+  function fetchJson(url){
+    return fetch(url, {cache:"no-store", credentials:"omit"}).then(function(r){
+      if(!r.ok) throw new Error("http " + r.status);
+      return r.json();
+    });
+  }
+  function esc(s){ return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;"); }
+  function pad(n){ return (n < 10 ? "0" : "") + n; }
+  function nowTime(){ var d = new Date(); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+  function parseClock(iso){
+    if(!iso || typeof iso !== "string") return "";
+    var m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)(?:\.\d+)?S)?$/.exec(iso);
+    if(!m) return "";
+    var mins = (parseInt(m[1] || "0", 10) * 60) + parseInt(m[2] || "0", 10);
+    return mins + ":" + pad(parseInt(m[3] || "0", 10));
+  }
+  function periodName(p){ return p <= 4 ? "Q" + p : "OT" + (p - 4); }
+  function clockLabel(g){
+    if(/half/i.test(g.gameStatusText || "")) return "Intervalo";
+    if(!g.period) return "";
+    var c = parseClock(g.gameClock);
+    return c ? periodName(g.period) + " · " + c : periodName(g.period);
+  }
+  function fmtMin(s){
+    if(s.minutes != null && s.minutes !== ""){
+      if(typeof s.minutes === "number"){
+        var t = Math.round(s.minutes * 60);
+        return Math.floor(t / 60) + ":" + pad(t % 60);
+      }
+      return String(s.minutes);
+    }
+    return parseClock(s.minutesCalculated) || "0:00";
+  }
+  function findGame(games, st){
+    for(var i = 0; i < games.length; i++){
+      var g = games[i];
+      var a = g.awayTeam && g.awayTeam.teamTricode;
+      var h = g.homeTeam && g.homeTeam.teamTricode;
+      if(a === st.away && h === st.home){ st.flipped = false; return g; }
+      if(a === st.home && h === st.away){ st.flipped = true; return g; }
+    }
+    return null;
+  }
+  function teamOf(g, st, which){
+    if(which === "away") return st.flipped ? g.homeTeam : g.awayTeam;
+    return st.flipped ? g.awayTeam : g.homeTeam;
+  }
+  function fullName(t){ return ((t.teamCity || "") + " " + (t.teamName || "")).trim(); }
+  function logoImg(tri){
+    return '<img class="logo" src="assets/logos/' + tri.toLowerCase() + '.png" alt="" aria-hidden="true" loading="lazy">';
+  }
+  function scoreLineOf(card){
+    var line = card.querySelector(".score-line");
+    if(!line){
+      line = document.createElement("div");
+      line.className = "score-line";
+      var m = card.querySelector(".matchup");
+      if(m) m.insertAdjacentElement("afterend", line);
+    }
+    return line;
+  }
+  function srcNote(st, txt){
+    var n = st.card.querySelector(".live-src");
+    if(!txt){ if(n) n.parentNode.removeChild(n); return; }
+    if(!n){
+      n = document.createElement("div");
+      n.className = "live-src";
+      scoreLineOf(st.card).insertAdjacentElement("afterend", n);
+    }
+    if(n.textContent !== txt) n.textContent = txt;
+  }
+  function renderScore(st, g){
+    var line = scoreLineOf(st.card);
+    var aT = teamOf(g, st, "away"), hT = teamOf(g, st, "home");
+    var scoreTxt = st.away + " " + (aT.score || 0) + " × " + (hT.score || 0) + " " + st.home;
+    if(g.gameStatus === 2){
+      line.innerHTML = '<span class="live-badge"><i aria-hidden="true"></i>AO VIVO</span>'
+        + '<span>' + esc(scoreTxt) + '</span>'
+        + '<span class="live-clock">' + esc(clockLabel(g)) + '</span>';
+      srcNote(st, "Placar ao vivo · NBA · atualizado às " + nowTime());
+    }else if(g.gameStatus === 3){
+      line.innerHTML = '<span class="final">Final</span><span>' + esc(scoreTxt) + '</span>';
+      srcNote(st, "Placar final · fonte ao vivo da NBA · conferido às " + nowTime());
+    }
+    /* gameStatus 1 (ainda não começou): mantém a linha da foto do dia. */
+  }
+  function quartersTable(st, g){
+    var aT = teamOf(g, st, "away"), hT = teamOf(g, st, "home");
+    if(!aT || !hT) return "";
+    var n = Math.max((aT.periods || []).length, (hT.periods || []).length, g.period || 0, 4);
+    var head = '<th class="box-name">Time</th>', i;
+    for(i = 1; i <= n; i++) head += "<th>" + periodName(i) + "</th>";
+    head += "<th>Total</th>";
+    function row(t, tri){
+      var cells = "";
+      for(var j = 1; j <= n; j++){
+        var v = "—";
+        (t.periods || []).forEach(function(p){ if(p.periodNumber === j) v = p.score; });
+        cells += "<td>" + v + "</td>";
+      }
+      return '<tr><td class="box-name"><span class="team-cell">' + logoImg(tri)
+        + "<strong>" + esc(fullName(t) || tri) + "</strong></span></td>"
+        + cells + '<td class="box-pts">' + (t.score || 0) + "</td></tr>";
+    }
+    return '<table class="box-table box-quarters"><thead><tr>' + head + "</tr></thead><tbody>"
+      + row(hT, st.home) + row(aT, st.away) + "</tbody></table>";
+  }
+  function playersTable(st, g, which){
+    var t = teamOf(g, st, which);
+    if(!t) return "";
+    var tri = which === "home" ? st.home : st.away;
+    var players = (t.players || []).filter(function(p){ return p.played === "1"; });
+    if(!players.length) players = t.players || [];
+    var rows = players.map(function(p){
+      var s = p.statistics || {};
+      return "<tr>"
+        + '<td class="box-name">' + esc(p.name) + "</td>"
+        + '<td data-k="MIN">' + esc(fmtMin(s)) + "</td>"
+        + '<td data-k="PTS" class="box-pts">' + (s.points || 0) + "</td>"
+        + '<td data-k="REB">' + (s.reboundsTotal || 0) + "</td>"
+        + '<td data-k="AST">' + (s.assists || 0) + "</td>"
+        + '<td data-k="3PT">' + (s.threePointersMade || 0) + "-" + (s.threePointersAttempted || 0) + "</td>"
+        + "</tr>";
+    }).join("");
+    if(!rows) rows = '<tr><td class="box-name">Sem estatísticas ainda.</td></tr>';
+    return '<h4 class="box-team">' + logoImg(tri) + esc(fullName(t) || tri)
+      + (g.gameStatus === 2 ? " — ao vivo" : " — final") + "</h4>"
+      + '<table class="box-table box-players"><thead><tr>'
+      + '<th class="box-name">Atleta</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>3PT</th>'
+      + "</tr></thead><tbody>" + rows + "</tbody></table>";
+  }
+  function renderBox(st, data){
+    var g = data.game || {};
+    if(!g.homeTeam || !g.awayTeam) return;
+    var aT = teamOf(g, st, "away"), hT = teamOf(g, st, "home");
+    var live = g.gameStatus === 2;
+    st.box.innerHTML =
+      "<h3>" + esc(fullName(hT)) + " " + (hT.score || 0) + " × " + (aT.score || 0) + " " + esc(fullName(aT))
+      + (live ? ' <span class="box-live-tag">AO VIVO</span>' : ' <span class="box-final">Final</span>') + "</h3>"
+      + '<p class="box-meta">' + (live
+          ? "Estatísticas ao vivo · fonte: NBA · atualizado às " + nowTime()
+          : "Estatísticas finais · fonte: NBA") + "</p>"
+      + "<h4>Placar por quarto</h4>" + quartersTable(st, g)
+      + playersTable(st, g, "home")
+      + playersTable(st, g, "away");
+  }
+  function refreshBox(st, force){
+    if(!st.gameId || st.boxBusy) return;
+    var now = Date.now();
+    if(!force && now - st.lastBox < 20000) return;
+    st.boxBusy = true; st.lastBox = now;
+    fetchJson(BX_URL + st.gameId + ".json").then(function(data){
+      st.boxBusy = false;
+      if(st.box) renderBox(st, data);
+    }).catch(function(){
+      st.boxBusy = false;
+      if(st.box && !st.box.querySelector("table"))
+        st.box.innerHTML = '<p class="box-meta">Não foi possível carregar as estatísticas ao vivo agora. Fecha e abre o confronto de novo em instantes — o placar do cartão continua valendo.</p>';
+    });
+  }
+  function ensureBox(st){
+    if(st.box) return;
+    var box = document.createElement("div");
+    box.className = "boxscore live-box";
+    box.id = "live-box-" + st.card.id;
+    box.hidden = true;
+    box.innerHTML = '<p class="box-meta">Carregando as estatísticas ao vivo…</p>';
+    st.card.appendChild(box);
+    st.box = box;
+    var matchup = st.card.querySelector(".matchup");
+    if(!matchup) return;
+    matchup.classList.add("live-clickable");
+    matchup.setAttribute("role", "button");
+    matchup.setAttribute("tabindex", "0");
+    matchup.setAttribute("aria-expanded", "false");
+    matchup.setAttribute("aria-controls", box.id);
+    var chip = document.createElement("span");
+    chip.className = "box-toggle";
+    chip.innerHTML = 'Estatísticas ao vivo <span class="chev" aria-hidden="true">▾</span>';
+    matchup.appendChild(document.createTextNode(" "));
+    matchup.appendChild(chip);
+    function toggle(){
+      var open = matchup.getAttribute("aria-expanded") === "true";
+      matchup.setAttribute("aria-expanded", open ? "false" : "true");
+      box.hidden = open;
+      st.boxOpen = !open;
+      if(st.boxOpen) refreshBox(st, true);
+    }
+    matchup.addEventListener("click", toggle);
+    matchup.addEventListener("keydown", function(e){
+      if(e.key === "Enter" || e.key === " "){ e.preventDefault(); toggle(); }
+    });
+  }
+
+  var timer = null, fails = 0, stopped = false;
+  function schedule(ms){
+    if(stopped) return;
+    if(timer) clearTimeout(timer);
+    timer = setTimeout(tick, ms);
+  }
+  function tick(){
+    if(document.hidden){ schedule(30000); return; }
+    fetchJson(SB_URL).then(function(data){
+      fails = 0;
+      var games = (data.scoreboard && data.scoreboard.games) || [];
+      var keepGoing = false, delay = POLL_IDLE, now = Date.now();
+      states.forEach(function(st){
+        var g = findGame(games, st);
+        var tip = Date.parse(st.card.getAttribute("data-tip") || "");
+        if(g){
+          st.game = g; st.gameId = g.gameId; st.status = g.gameStatus;
+          renderScore(st, g);
+          if(g.gameStatus >= 2){
+            ensureBox(st);
+            if(st.boxOpen) refreshBox(st, false);
+          }
+        }
+        if(st.status === 2){
+          keepGoing = true; delay = POLL_LIVE;
+        }else if(st.status === 1){
+          if(!isNaN(tip) && now < tip + 3.5 * 3600 * 1000){
+            keepGoing = true;
+            if(now > tip - 20 * 60 * 1000) delay = POLL_LIVE;
+          }
+        }else if(st.status === 0){
+          /* Jogo fora do feed por enquanto: segue tentando perto do horário. */
+          if(!isNaN(tip) && now > tip - 6 * 3600 * 1000 && now < tip + 3.5 * 3600 * 1000)
+            keepGoing = true;
+        }
+        /* status 3 (final): não precisa mais atualizar esse cartão. */
+      });
+      if(keepGoing) schedule(delay); else stopped = true;
+    }).catch(function(){
+      fails++;
+      if(fails < MAX_FAIL) schedule(POLL_LIVE); else stopped = true;
+    });
+  }
+  tick();
 })();
 </script>
 

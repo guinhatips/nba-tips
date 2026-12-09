@@ -95,29 +95,29 @@ if("serviceWorker" in navigator && window.isSecureContext){
 
   /* ---------- capa ---------- */
   .hero{position:relative;background:var(--black);color:#fff;overflow:hidden}
-  .hero img.cover{display:block;width:100%;height:clamp(340px,52vw,540px);
-    object-fit:cover;object-position:50% 26%}
+  .hero img.cover{display:block;width:100%;height:clamp(175px,23vw,245px);
+    object-fit:cover;object-position:50% 24%}
   .hero::after{content:"";position:absolute;inset:0;pointer-events:none;
-    background:linear-gradient(to top,rgba(8,6,4,.88) 0%,rgba(8,6,4,.45) 34%,rgba(8,6,4,0) 62%)}
+    background:linear-gradient(to top,rgba(8,6,4,.9) 0%,rgba(8,6,4,.5) 42%,rgba(8,6,4,0) 72%)}
   .hero-in{position:absolute;z-index:1;left:0;right:0;bottom:0;
-    max-width:1060px;margin:0 auto;padding:0 16px 26px}
+    max-width:1060px;margin:0 auto;padding:0 16px 13px}
   .hero h1{font-family:"Barlow Condensed",sans-serif;font-weight:700;
-    font-size:clamp(56px,10vw,104px);line-height:.92;margin:0;text-transform:uppercase;
+    font-size:clamp(40px,6.2vw,62px);line-height:.92;margin:0;text-transform:uppercase;
     letter-spacing:1px;text-shadow:0 3px 18px rgba(0,0,0,.55)}
   .hero h1 .gold{color:#e8b32a}
-  .hero p{margin:8px 0 0;color:#f0e6d2;max-width:52ch;font-size:17px;
+  .hero p{margin:4px 0 0;color:#f0e6d2;max-width:64ch;font-size:14.5px;line-height:1.35;
     text-shadow:0 1px 10px rgba(0,0,0,.7)}
-  .hero-bar{position:relative;z-index:1;height:6px;background:linear-gradient(90deg,var(--wine) 0 55%,#e8b32a 55% 100%)}
+  .hero-bar{position:relative;z-index:1;height:4px;background:linear-gradient(90deg,var(--wine) 0 55%,#e8b32a 55% 100%)}
   @media(max-width:640px){
     /* no celular a capa empilha: foto em cima e, abaixo dela, o título e o
        texto de boas-vindas sobre o fundo preto — sem sobrepor a imagem,
        sem cortar título, texto ou foto */
     .hero{display:flex;flex-direction:column}
-    .hero img.cover{height:clamp(250px,74vw,330px);object-position:50% 20%}
+    .hero img.cover{height:clamp(128px,36vw,168px);object-position:50% 20%}
     .hero::after{background:linear-gradient(to top,rgba(8,6,4,.94) 0 42%,rgba(8,6,4,.38) 52%,rgba(8,6,4,0) 62%)}
-    .hero-in{position:relative;padding:16px 16px 22px}
-    .hero h1{font-size:54px}
-    .hero p{font-size:15.5px;max-width:none}
+    .hero-in{position:relative;padding:9px 16px 13px}
+    .hero h1{font-size:36px}
+    .hero p{font-size:13.5px;line-height:1.35;max-width:none}
   }
 
   /* ---------- música: player de áudio discreto no topo, sem vídeo ----------
@@ -753,43 +753,35 @@ if("serviceWorker" in navigator && window.isSecureContext){
   /* ---------- menu fixo, busca, datas, alertas, backup ---------- */
   section[id],.panel[id]{scroll-margin-top:76px}
   .topnav{position:sticky;top:0;z-index:15;background:var(--black);border-radius:0 0 14px 14px;
-    box-shadow:var(--shadow);margin:0 -16px 16px;padding:6px 10px}
-  .topnav-in{display:flex;gap:2px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;
-    -webkit-overflow-scrolling:touch;scroll-padding:0 8px;scroll-snap-type:x mandatory}
-  .topnav-in::-webkit-scrollbar{display:none}
-  .topnav a{flex:0 0 auto;display:flex;align-items:center;justify-content:center;min-height:44px;
-    padding:7px 9px;border-radius:10px;color:#f3ead9;text-decoration:none;font-weight:700;font-size:13.5px;white-space:nowrap;
-    scroll-snap-align:start}
+    box-shadow:var(--shadow);margin:0 -16px 16px;padding:6px 6px}
+  /* no computador: os 14 itens cabem em uma única linha, sem rolagem lateral */
+  .topnav-in{display:flex;gap:0;flex-wrap:nowrap;overflow:visible}
+  .topnav a{flex:1 1 auto;min-width:0;display:flex;align-items:center;justify-content:center;min-height:40px;
+    padding:6px 2px;border-radius:8px;color:#f3ead9;text-decoration:none;font-weight:700;
+    font-size:10.8px;letter-spacing:-.03em;white-space:nowrap;text-align:center}
   .topnav a:hover,.topnav a:focus-visible{background:rgba(232,179,42,.18);color:#f3dfae}
   .topnav a.cta{background:#e8b32a;color:#17130a}
-  /* degradê nas bordas: avisa que o menu continua rolando pro lado */
-  .topnav-fade{position:absolute;top:0;bottom:0;width:84px;pointer-events:none;z-index:2;
-    opacity:0;transition:opacity .25s ease}
-  .topnav-fade.right{right:0;border-radius:0 0 14px 0;
-    background:linear-gradient(to right,rgba(17,16,16,0),rgba(17,16,16,.5) 22%,rgba(17,16,16,.92) 42%,var(--black) 58%)}
-  .topnav-fade.left{left:0;border-radius:0 0 0 14px;
-    background:linear-gradient(to left,rgba(17,16,16,0),rgba(17,16,16,.5) 22%,rgba(17,16,16,.92) 42%,var(--black) 58%)}
-  /* item cortado pela borda some quase todo: nunca fica palavra pela metade legível */
-  .topnav a{transition:opacity .18s ease}
-  .topnav a.nav-dim{opacity:.05}
-  .topnav.can-right .topnav-fade.right{opacity:1}
-  .topnav.can-left .topnav-fade.left{opacity:1}
-  /* setas de rolagem do menu (só no computador) */
-  .topnav-arrow{display:none;position:absolute;top:50%;transform:translateY(-50%);z-index:3;
-    width:36px;height:36px;border-radius:50%;border:1.5px solid rgba(232,179,42,.65);
-    background:rgba(17,16,16,.94);color:#e8b32a;font-size:21px;font-weight:700;line-height:1;
-    align-items:center;justify-content:center;cursor:pointer;padding:0 0 2px;
-    opacity:0;pointer-events:none;transition:opacity .25s ease}
-  .topnav-arrow.left{left:4px}
-  .topnav-arrow.right{right:4px}
-  .topnav-arrow:hover,.topnav-arrow:focus-visible{background:#e8b32a;color:#17130a}
-  @media (hover:hover) and (min-width:769px){
-    .topnav-arrow{display:flex}
-    .topnav.can-left .topnav-arrow.left,
-    .topnav.can-right .topnav-arrow.right{opacity:1;pointer-events:auto}
+  .topnav-arrow,.topnav-fade{display:none!important}
+  /* botão "Menu": só no celular, onde os 14 itens não cabem legíveis numa linha */
+  .topnav-toggle{display:none}
+  @media(max-width:1100px) and (min-width:769px){
+    .topnav{padding:6px 4px}
+    .topnav a{font-size:9.4px;padding:6px 1px}
+  }
+  @media(max-width:768px){
+    .topnav{padding:6px 8px 8px}
+    .topnav-toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;
+      width:100%;min-height:44px;padding:8px 12px;border:1px solid rgba(232,179,42,.55);
+      border-radius:10px;background:transparent;color:#f3ead9;font-weight:700;font-size:15px}
+    .topnav-toggle .chev{color:#e8b32a;font-size:18px;line-height:1;transition:transform .2s ease}
+    .topnav.open .topnav-toggle .chev{transform:rotate(180deg)}
+    .topnav-in{display:none}
+    .topnav.open .topnav-in{display:flex;flex-wrap:wrap;overflow:visible;gap:4px;margin-top:6px}
+    .topnav.open .topnav-in a{flex:1 1 44%;white-space:normal;line-height:1.15;
+      font-size:13.5px;letter-spacing:0;padding:8px 6px;min-height:44px}
   }
   @media (prefers-reduced-motion: reduce){
-    .topnav-fade,.topnav-arrow{transition:none}
+    .topnav-toggle .chev{transition:none}
   }
   .responsible{display:flex;gap:12px;align-items:center;background:var(--wine);color:#fff;
     border-radius:14px;padding:12px 16px;margin:0 0 20px;box-shadow:var(--shadow)}
@@ -1320,7 +1312,7 @@ if("serviceWorker" in navigator && window.isSecureContext){
     .wrap{padding:0 12px 40px}
     .topnav{margin:0 -12px 14px}
     .hero-in{padding-left:12px;padding-right:12px}
-    .hero h1{font-size:48px}
+    .hero h1{font-size:34px}
     .music .mbtn{width:40px;height:40px}
   }
 </style>
@@ -1374,7 +1366,7 @@ if("serviceWorker" in navigator && window.isSecureContext){
 </header>
 
 <main class="wrap">
-  <nav class="topnav" id="topnav" aria-label="Atalhos do site"><button type="button" class="topnav-arrow left" id="topnav-prev" aria-label="Rolar o menu para a esquerda">‹</button><div class="topnav-in" id="topnav-in">
+  <nav class="topnav" id="topnav" aria-label="Atalhos do site"><button type="button" class="topnav-toggle" id="topnav-toggle" aria-expanded="false" aria-controls="topnav-in"><span>Menu</span><span class="chev" aria-hidden="true">▾</span></button><div class="topnav-in" id="topnav-in">
     <a href="#pesquisar-jogador">Pesquisar jogador</a>
     <a href="#bilhete-do-dia">Bilhete do dia</a>
     <a href="#jogos">Jogos</a>
@@ -1389,56 +1381,28 @@ if("serviceWorker" in navigator && window.isSecureContext){
     <a href="#quem-e-jogador">Quem é?</a>
     <a href="#historico">Histórico</a>
     <a class="cta" href="#nova-aposta">Nova aposta</a>
-  </div><button type="button" class="topnav-arrow right" id="topnav-next" aria-label="Rolar o menu para a direita">›</button><span class="topnav-fade left" aria-hidden="true"></span><span class="topnav-fade right" aria-hidden="true"></span></nav>
+  </div></nav>
   <script>
-  /* Menu superior: degradê e setas mostram quando ainda dá pra rolar pro lado. */
+  /* Menu superior: no computador todos os itens ficam visíveis numa linha;
+     no celular o botão "Menu" abre a lista completa, sem rolagem lateral. */
   (function(){
-    var nav=document.getElementById("topnav"), sc=document.getElementById("topnav-in");
-    if(!nav||!sc) return;
-    function update(){
-      var max=sc.scrollWidth-sc.clientWidth;
-      nav.classList.toggle("can-left", sc.scrollLeft>4);
-      nav.classList.toggle("can-right", max>4 && sc.scrollLeft<max-4);
-      /* item parcialmente visível numa borda é apagado por inteiro (classe
-         nav-dim): nenhuma palavra fica cortada e legível no menu */
-      var box=sc.getBoundingClientRect(), items=sc.querySelectorAll("a"), i, r;
-      for(i=0;i<items.length;i++){
-        r=items[i].getBoundingClientRect();
-        var cut=(r.left<box.left-1.5&&r.right>box.left+4)||(r.right>box.right+1.5&&r.left<box.right-4);
-        items[i].classList.toggle("nav-dim",cut);
-      }
+    var nav=document.getElementById("topnav"), toggle=document.getElementById("topnav-toggle"),
+        sc=document.getElementById("topnav-in");
+    if(!nav||!toggle||!sc) return;
+    function close(){
+      nav.classList.remove("open");
+      toggle.setAttribute("aria-expanded","false");
     }
-    function step(dir){
-      var smooth = !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-      /* rola uma "página" de itens inteiros: o destino é sempre o início de um
-         item, nunca o meio de uma palavra (o scroll-snap confirma a parada) */
-      var items=sc.querySelectorAll("a"), max=sc.scrollWidth-sc.clientWidth, target=null, i, pos;
-      var base=sc.offsetLeft+8; /* início de um item, já nas coordenadas da rolagem */
-      if(dir>0){
-        var limit=sc.scrollLeft+sc.clientWidth-24;
-        for(i=0;i<items.length;i++){
-          pos=items[i].offsetLeft-base;
-          if(pos<=limit) target=pos; else break;
-        }
-        if(target===null||target<=sc.scrollLeft+4) target=Math.min(max,sc.scrollLeft+sc.clientWidth);
-      }else{
-        var limitL=sc.scrollLeft-sc.clientWidth+24;
-        for(i=items.length-1;i>=0;i--){
-          pos=items[i].offsetLeft-base;
-          if(pos>=limitL) target=pos; else break;
-        }
-        if(target===null||target>=sc.scrollLeft-4) target=Math.max(0,sc.scrollLeft-sc.clientWidth);
-      }
-      target=Math.max(0,Math.min(max,target));
-      sc.scrollTo({left:target, behavior:smooth?"smooth":"auto"});
-    }
-    var prev=document.getElementById("topnav-prev"), next=document.getElementById("topnav-next");
-    if(prev) prev.addEventListener("click",function(){step(-1);});
-    if(next) next.addEventListener("click",function(){step(1);});
-    sc.addEventListener("scroll",update,{passive:true});
-    window.addEventListener("resize",update);
-    window.addEventListener("load",update);
-    update();
+    toggle.addEventListener("click",function(){
+      var open=nav.classList.toggle("open");
+      toggle.setAttribute("aria-expanded",open?"true":"false");
+    });
+    sc.addEventListener("click",function(e){
+      if(e.target&&e.target.tagName==="A") close();
+    });
+    window.addEventListener("resize",function(){
+      if(window.innerWidth>768) close();
+    });
   })();
   </script>
 

@@ -3038,33 +3038,63 @@ if("serviceWorker" in navigator && window.isSecureContext){
   }
   function sanitizeSharedBet(raw){
     if(!raw || typeof raw !== "object") return null;
-    var name = String(raw.name || raw.nome || "").trim();
-    var house = String(raw.house || raw.casa || "").trim();
+    /* O servidor (Apps Script, ação bilhetes) devolve os campos em
+       português — pessoa, casa, texto, mercado, jogador, criadoEm —
+       então esses nomes vêm primeiro, com os antigos (name/nome,
+       ticket, market, player, createdAt) como fallback. */
+    var name = String(raw.pessoa || raw.name || raw.nome || "").trim();
+    var house = String(raw.casa || raw.house || "").trim();
     if(!name || !house) return null;
-    var statusRaw = String(raw.status || "pendente").toLowerCase();
+    var statusRaw = String(raw.status || "pendente").toLowerCase().trim();
     if(statusRaw === "excluido" || statusRaw === "excluído" || statusRaw === "deleted") return null;
     var status = ["green", "red", "pendente"].indexOf(statusRaw) >= 0 ? statusRaw : "pendente";
-    var odd = Number(raw.odd);
+    /* odd é opcional: um bilhete pode ser só o print, sem odd e sem texto */
+    var odd = typeof raw.odd === "string" ? Number(raw.odd.replace(",", ".")) : Number(raw.odd);
     var uid = String(raw.uid || "");
     var sharedId = (raw.id === undefined || raw.id === null) ? uid : String(raw.id);
-    var prints = Array.isArray(raw.prints) ? raw.prints.filter(function(x){
+    /* prints: normalmente uma lista, mas aceita também um link único
+       em texto (ou lista em JSON) vindo da planilha */
+    var printsList = [];
+    if(Array.isArray(raw.prints)){
+      printsList = raw.prints;
+    }else if(typeof raw.prints === "string" && raw.prints.trim()){
+      var printsText = raw.prints.trim();
+      if(printsText.indexOf("[") === 0){
+        try{
+          var parsedPrints = JSON.parse(printsText);
+          printsList = Array.isArray(parsedPrints) ? parsedPrints : [printsText];
+        }catch(e){ printsList = [printsText]; }
+      }else if(printsText.indexOf("data:image/") === 0 || printsText.indexOf("assets/") === 0){
+        printsList = [printsText];
+      }else{
+        var printUrls = printsText.match(/https?:\/\/[^\s"'<>,;]+/g);
+        printsList = printUrls && printUrls.length ? printUrls : [printsText];
+      }
+    }
+    var prints = printsList.filter(function(x){
       return typeof x === "string" && (x.indexOf("data:image/") === 0
         || x.indexOf("assets/") === 0 || x.indexOf("https://") === 0 || x.indexOf("http://") === 0);
-    }).slice(0, MAX_PRINTS) : [];
+    }).slice(0, MAX_PRINTS);
+    var createdAt = String(raw.criadoEm || raw.createdAt || raw.created || "");
+    var dateStr = String(raw.date || raw.data || "");
+    if(!dateStr && createdAt){
+      var dateMatch = createdAt.match(/^(\d{4}-\d{2}-\d{2})/);
+      if(dateMatch) dateStr = dateMatch[1];
+    }
     var localId;
     var mapKey = uid || sharedId;
     if(mapKey && sharedUidToId[mapKey]){ localId = sharedUidToId[mapKey]; }
     else{ localId = --sharedSeq; if(mapKey) sharedUidToId[mapKey] = localId; }
     return {
       id: localId, uid: uid, shared: true, sharedId: sharedId, sharedOnly: true,
-      date: String(raw.date || raw.data || ""),
+      date: dateStr,
       name: name, house: house,
-      ticket: String(raw.ticket || raw.bilhete || ""),
-      market: String(raw.market || raw.mercado || ""),
-      player: String(raw.player || raw.jogador || ""),
+      ticket: String(raw.texto || raw.ticket || raw.bilhete || ""),
+      market: String(raw.mercado || raw.market || ""),
+      player: String(raw.jogador || raw.player || ""),
       gameId: GAME_INFO[raw.gameId] ? raw.gameId : (GAME_INFO[raw.game] ? raw.game : ""),
       prints: prints,
-      createdAt: String(raw.createdAt || raw.criadoEm || raw.created || ""),
+      createdAt: createdAt,
       odd: odd > 1 ? odd : null,
       status: status
     };

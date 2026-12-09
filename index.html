@@ -3112,9 +3112,9 @@ if("serviceWorker" in navigator && window.isSecureContext){
     for(var i = 0; i < all.length; i++){ if(all[i].id === id) return all[i]; }
     return null;
   }
-  function sharedFetch(url, options){
+  function sharedFetch(url, options, timeoutMs){
     var ctrl = ("AbortController" in window) ? new AbortController() : null;
-    var timer = ctrl ? setTimeout(function(){ try{ ctrl.abort(); }catch(e){} }, 12000) : null;
+    var timer = ctrl ? setTimeout(function(){ try{ ctrl.abort(); }catch(e){} }, timeoutMs || 12000) : null;
     var opts = options || {};
     if(ctrl) opts.signal = ctrl.signal;
     return fetch(url, opts).then(function(resp){
@@ -3152,28 +3152,85 @@ if("serviceWorker" in navigator && window.isSecureContext){
         return false;
       });
   }
+  /* Cópia reduzida de um print SÓ pro envio compartilhado. Causa do
+     bilhete chegar pela metade na planilha: o print original (até
+     1600px, JPEG 0,85) vira centenas de KB em base64 no corpo do
+     envio, e com esse tamanho o Apps Script salva só nome, casa e
+     status — texto, odd e prints se perdem (sem print, o envio é
+     pequeno e chega completo). Reduzindo pra no máximo 900px em
+     JPEG 0,6, cada print cai pra dezenas de KB e o bilhete completo
+     chega. O print guardado neste aparelho NÃO é alterado. */
+  function shrinkPrintForUpload(src){
+    return new Promise(function(resolve){
+      if(typeof src !== "string" || src.indexOf("data:image/") !== 0){ resolve(src); return; }
+      var img = new Image();
+      img.onload = function(){
+        try{
+          var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+          if(!w || !h){ resolve(src); return; }
+          var scale = Math.min(1, 900 / Math.max(w, h));
+          if(scale >= 1 && src.length <= 120000){ resolve(src); return; }
+          var canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(w * scale));
+          canvas.height = Math.max(1, Math.round(h * scale));
+          var ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", 0.6));
+        }catch(e){ resolve(src); }
+      };
+      img.onerror = function(){ resolve(src); };
+      img.src = src;
+    });
+  }
   function shareNewBet(bet){
-    var payload = {
+    var basePayload = {
       action: "bilhete", uid: bet.uid,
       date: bet.date, name: bet.name, house: bet.house, ticket: bet.ticket,
       market: bet.market, player: bet.player, gameId: bet.gameId,
-      odd: bet.odd, status: "pendente", createdAt: bet.createdAt,
-      prints: (bet.prints || []).slice(0, MAX_PRINTS)
+      odd: bet.odd, status: "pendente", createdAt: bet.createdAt
     };
     setSyncNote("sync-status", "Enviando o bilhete pra galera…", "");
-    return sharedFetch(SHARED_API, {
-      method: "POST",
-      headers: {"Content-Type": "text/plain"},
-      body: JSON.stringify(payload)
-    }).then(function(resp){ return resp.text(); }).then(function(){
+    var sendWith = function(prints){
+      var payload = {};
+      Object.keys(basePayload).forEach(function(k){ payload[k] = basePayload[k]; });
+      payload.prints = prints;
+      return sharedFetch(SHARED_API, {
+        method: "POST",
+        headers: {"Content-Type": "text/plain"},
+        body: JSON.stringify(payload)
+      }, 60000).then(function(resp){ return resp.text(); });
+    };
+    var originals = (bet.prints || []).slice(0, MAX_PRINTS);
+    var attempt = originals.length
+      ? Promise.all(originals.map(shrinkPrintForUpload)).then(sendWith)
+      : sendWith([]);
+    return attempt.then(function(){
       bet.shared = true;
       saveBets();
       setSyncNote("sync-status", "Bilhete compartilhado com a galera — ele já aparece pra todo mundo.", "ok");
       fetchSharedBets();
       return true;
     }).catch(function(){
-      setSyncNote("sync-status", "Bilhete salvo só neste aparelho — sem conexão com o compartilhado no momento.", "warn");
-      return false;
+      /* nem com os prints reduzidos o envio passou: garante pelo
+         menos texto, odd e status no compartilhado (o caminho que
+         já funcionava sem print) e avisa que os prints ficaram
+         só neste aparelho por enquanto */
+      if(!originals.length){
+        setSyncNote("sync-status", "Bilhete salvo só neste aparelho — sem conexão com o compartilhado no momento.", "warn");
+        return false;
+      }
+      return sendWith([]).then(function(){
+        bet.shared = true;
+        saveBets();
+        setSyncNote("sync-status", "Bilhete compartilhado com texto e odd — os prints não subiram agora e ficaram só neste aparelho.", "warn");
+        fetchSharedBets();
+        return true;
+      }).catch(function(){
+        setSyncNote("sync-status", "Bilhete salvo só neste aparelho — sem conexão com o compartilhado no momento.", "warn");
+        return false;
+      });
     });
   }
   function sendSharedStatus(bet, status){
@@ -6402,8 +6459,10 @@ if("serviceWorker" in navigator && window.isSecureContext){
    As alternativas são 10 por lenda: a lenda certa e outras 9
    lendas parecidas, da mesma época/posição, pra confundir.
    O placar, o nome do jogador, o ranking do dia e o ranking
-   acumulado da temporada ficam salvos só neste aparelho, neste
-   navegador — igual aos bilhetes.
+   acumulado da temporada ficam salvos neste aparelho, neste
+   navegador — e, ao fim de cada partida, nome e pontos são
+   enviados pra planilha compartilhada, que alimenta o ranking
+   da galera exibido pra todos.
    ===================================================================== */
 (function(){
   "use strict";
@@ -6597,14 +6656,21 @@ if("serviceWorker" in navigator && window.isSecureContext){
      removida logo abaixo, então o estado do esquema anterior
      (palpite, pontos e ranking) é apagado e todos começam do zero. */
   var STORE_KEY = "nba-tips-quem-jogador-temporada-v2";
-  /* RANKING DA GALERA (somente leitura): a página NÃO envia nada
-     pro Google. Os rankings de hoje e da temporada são lidos da
-     planilha pública "Placar Quem é o Jogador - NBA Tips" pelo
-     endereço de leitura pública (gviz), pra todo mundo ver os
-     mesmos nomes e pontos. Se a leitura não carregar, vale o
-     ranking salvo neste aparelho, com aviso e o link
-     "Ver ranking da galera" abrindo a planilha. */
+  /* RANKING DA GALERA: ao terminar uma partida (acertou ou esgotou
+     as 10 tentativas), o resultado é ENVIADO pro mesmo Apps Script
+     dos bilhetes/votos pela ação que o servidor tem de verdade —
+     GET ?action=submit (nome/pontos/data/tentativa/dicas/lenda),
+     que grava nome e pontos na aba "Pontos" da planilha
+     compartilhada; na abertura da página, partidas concluídas
+     neste aparelho que ainda não foram enviadas são enviadas
+     também (sendPendingScores). Sem isso a aba ficava vazia e
+     cada aparelho só via o próprio ranking local. Os rankings de hoje e da temporada são lidos da
+     planilha (gviz da aba "Pontos" e action=ranking), juntando as
+     partidas deste aparelho que ainda não apareceram lá. Se a
+     leitura não carregar, vale o ranking salvo neste aparelho, com
+     aviso e o link "Ver ranking da galera" abrindo a planilha. */
   var SHEET_READ_URL = "https://docs.google.com/spreadsheets/d/1cW1MmyADcXe3saPEWKMvGhl9rBwPmrhiJ_xP3j0C2d0/gviz/tq?tqx=out:json&sheet=Pontos";
+  var GAME_API = "https://script.google.com/macros/s/AKfycbzJCJg4_AFOdm_D1_qTSSXilMu8E_UNESv8Cruj0MxQaRrjkX5LoHfjvktIUu4QHVgE/exec";
   try{ window.localStorage.removeItem("nba-tips-jogos-v1"); }catch(e){}
   var $ = function(id){ return document.getElementById(id); };
   var esc = function(s){
@@ -6669,6 +6735,8 @@ if("serviceWorker" in navigator && window.isSecureContext){
     if(!Array.isArray(a.wrongOpts)) a.wrongOpts = [];
     if(typeof a.lastWrong !== "string") a.lastWrong = "";
     if(typeof a.seasonCounted !== "boolean") a.seasonCounted = !!a.answered;
+    if(typeof a.sharedSent !== "boolean") a.sharedSent = false;
+    if(typeof a.sentSubmit !== "boolean") a.sentSubmit = false;
   });
   function save(){
     try{ window.localStorage.setItem(STORE_KEY, JSON.stringify(state)); }catch(e){}
@@ -6687,7 +6755,7 @@ if("serviceWorker" in navigator && window.isSecureContext){
     if(!state.guess.attempts[key]){
       state.guess.attempts[key] = {name: state.playerName, tries: 0, hints: 0,
         answered: false, correct: false, score: 0, wrongOpts: [], lastWrong: "",
-        seasonCounted: false};
+        seasonCounted: false, sharedSent: false, sentSubmit: false};
     }
     return state.guess.attempts[key];
   }
@@ -6960,9 +7028,110 @@ if("serviceWorker" in navigator && window.isSecureContext){
     });
     return entries;
   }
-  /* Lê os rankings da galera da planilha pública (somente leitura,
-     nada é enviado); se não responder, mantém o ranking salvo
-     neste aparelho, avisa e mostra o link pra abrir a planilha. */
+  /* ---------- envio dos pontos pra planilha compartilhada ---------- */
+  /* Converte uma partida concluída DESTE aparelho no formato das
+     linhas da aba "Pontos" ({nome, pontos, data, ...}). */
+  function localEntryOf(att, dateIso){
+    var p = String(dateIso || "").split("-");
+    return {
+      nome: att.name,
+      pontos: Number(att.score) || 0,
+      data: p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : String(dateIso || ""),
+      tentativa: Number(att.tries) || 0,
+      dicas: Number(att.hints) || 0,
+      lenda: LEGEND_DAILY.name,
+      acertou: att.correct ? "sim" : "nao"
+    };
+  }
+  function localFinishedEntries(){
+    return Object.keys(state.guess.attempts)
+      .map(function(k){ return state.guess.attempts[k]; })
+      .filter(function(a){ return a && a.answered && a.name; })
+      .map(function(a){ return localEntryOf(a, LEGEND_DAILY.date); });
+  }
+  /* Junta as linhas da planilha com as partidas concluídas neste
+     aparelho que ainda não apareceram lá (mesmo nome + mesma data),
+     pra ninguém sumir do ranking enquanto o envio não confirma. */
+  function mergeWithLocal(entries){
+    var seen = {};
+    entries.forEach(function(e){
+      var n = normSharedEntry(e);
+      if(n) seen[norm(n.name) + "|" + n.date] = true;
+    });
+    var out = entries.slice();
+    localFinishedEntries().forEach(function(le){
+      var n = normSharedEntry(le);
+      if(n && !seen[norm(n.name) + "|" + n.date]) out.push(le);
+    });
+    return out;
+  }
+  /* Envia UMA partida concluída pro Apps Script pela ação que o
+     servidor realmente tem: GET ?action=submit, com os parâmetros
+     nome/pontos/data/tentativa/dicas/lenda na URL — ela grava a
+     linha na aba "Pontos" e recusa duplicata do mesmo nome no
+     mesmo dia ("ja registrado hoje"), resposta que aqui conta como
+     já enviado. (Não existe action=score no servidor: o POST em
+     JSON da versão anterior nunca gravou nada, mas podia marcar a
+     partida como enviada neste aparelho — por isso a confirmação
+     agora usa a marca nova "sentSubmit", que aquele envio nunca
+     ligou, e partidas já concluídas voltam pra fila de envio.)
+     Marca sentSubmit pra não reenviar a mesma partida a cada
+     abertura da página. */
+  function sendScoreToShared(att){
+    if(!att || !att.answered || att.sentSubmit) return Promise.resolve(false);
+    var e = localEntryOf(att, LEGEND_DAILY.date);
+    var url = GAME_API + "?action=submit"
+      + "&nome=" + encodeURIComponent(e.nome)
+      + "&pontos=" + encodeURIComponent(e.pontos)
+      + "&data=" + encodeURIComponent(e.data)
+      + "&tentativa=" + encodeURIComponent(e.tentativa)
+      + "&dicas=" + encodeURIComponent(e.dicas)
+      + "&lenda=" + encodeURIComponent(e.lenda);
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function(){ try{ ctrl.abort(); }catch(err){} }, 15000) : null;
+    var opts = {method: "GET"};
+    if(ctrl) opts.signal = ctrl.signal;
+    return fetch(url, opts).then(function(resp){
+      if(timer) clearTimeout(timer);
+      if(!resp || !resp.ok) throw new Error("endpoint indisponível");
+      return resp.text();
+    }).then(function(text){
+      var t = norm(String(text || ""));
+      /* confirmação do servidor: "ok"/gravado — ou "ja registrado
+         hoje", que significa que a partida já está na planilha.
+         Qualquer outra resposta (ex.: a lista do ranking, que é a
+         ação padrão do servidor) NÃO confirma o envio. */
+      var recorded = t.charAt(0) !== "["
+        && (t.indexOf("ok") >= 0 || t.indexOf("registrad") >= 0
+          || t.indexOf("gravad") >= 0 || t.indexOf("sucess") >= 0
+          || t.indexOf("success") >= 0 || t.indexOf("enviad") >= 0);
+      if(!recorded) return false;
+      att.sentSubmit = true;
+      save();
+      return true;
+    }).catch(function(){
+      if(timer) clearTimeout(timer);
+      return false;
+    });
+  }
+  /* Ao abrir a página, envia as partidas de hoje já concluídas neste
+     aparelho que ainda não foram pra planilha (ex.: quem jogou antes
+     do envio existir) e recarrega o ranking da galera. */
+  function sendPendingScores(){
+    var pending = Object.keys(state.guess.attempts)
+      .map(function(k){ return state.guess.attempts[k]; })
+      .filter(function(a){ return a && a.answered && !a.sentSubmit; });
+    if(!pending.length) return;
+    var chain = Promise.resolve();
+    pending.forEach(function(att){
+      chain = chain.then(function(){ return sendScoreToShared(att); });
+    });
+    chain.then(function(){ loadSharedBoard(); });
+  }
+  /* Lê os rankings da galera da planilha compartilhada (aba "Pontos"
+     via gviz e action=ranking do Apps Script); se não responder,
+     mantém o ranking salvo neste aparelho, avisa e mostra o link
+     pra abrir a planilha. */
   function loadSharedBoard(){
     setSharedNote("loading", "Carregando o ranking da galera…");
     var done = false;
@@ -6972,6 +7141,30 @@ if("serviceWorker" in navigator && window.isSecureContext){
       renderRanking();
       renderSeasonRanking();
       setSharedNote("fail", "O ranking da galera não carregou agora (sem internet ou erro) — mostrando o ranking salvo neste aparelho.");
+    };
+    var succeed = function(entries){
+      if(done) return;
+      done = true;
+      renderSharedRankings(mergeWithLocal(entries));
+      setSharedNote("ok", "Ranking da galera conectado: estes rankings vêm da planilha compartilhada, com os pontos de todo mundo somados.");
+    };
+    /* segunda fonte do mesmo ranking: action=ranking do Apps Script */
+    var tryRankingApi = function(){
+      if(done) return;
+      fetch(GAME_API + "?action=ranking")
+        .then(function(resp){
+          if(!resp || !resp.ok) throw new Error("ranking indisponível");
+          return resp.json();
+        })
+        .then(function(data){
+          var list = null;
+          if(Array.isArray(data)) list = data;
+          else if(data && Array.isArray(data.ranking)) list = data.ranking;
+          else if(data && Array.isArray(data.entries)) list = data.entries;
+          if(!list) throw new Error("ranking inválido");
+          succeed(list);
+        })
+        .catch(fail);
     };
     try{
       fetch(SHEET_READ_URL)
@@ -6987,12 +7180,10 @@ if("serviceWorker" in navigator && window.isSecureContext){
           if(!data || data.status === "error" || !data.table) throw new Error("planilha inválida");
           var entries = parseSheetEntries(data.table);
           if(!entries) throw new Error("colunas da planilha não encontradas");
-          done = true;
-          renderSharedRankings(entries);
-          setSharedNote("ok", "Ranking da galera conectado: estes rankings vêm da planilha compartilhada, com os pontos de todo mundo somados.");
+          succeed(entries);
         })
-        .catch(fail);
-    }catch(e){ fail(); }
+        .catch(tryRankingApi);
+    }catch(e){ tryRankingApi(); }
     setTimeout(fail, 12000); /* leitura travada conta como falha */
   }
 
@@ -7122,7 +7313,12 @@ if("serviceWorker" in navigator && window.isSecureContext){
     renderRanking();
     renderSeasonRanking();
     /* partida terminada (acertou ou esgotou as 10 tentativas): os
-       pontos já estão somados e salvos neste aparelho. */
+       pontos já estão somados e salvos neste aparelho — e agora são
+       enviados pra planilha compartilhada, pra entrarem no ranking
+       da galera de todo mundo; depois o ranking é recarregado. */
+    if(att.answered){
+      sendScoreToShared(att).then(function(){ loadSharedBoard(); });
+    }
   }
   guessOpts.addEventListener("click", function(e){
     var btn = e.target.closest(".q-opt");
@@ -7157,10 +7353,12 @@ if("serviceWorker" in navigator && window.isSecureContext){
   renderScore();
   renderRanking();
   renderSeasonRanking();
-  /* Lê o ranking da galera da planilha pública (somente leitura);
-     se não carregar, ficam os rankings salvos neste aparelho,
-     renderizados logo acima. */
+  /* Lê o ranking da galera da planilha compartilhada; se não
+     carregar, ficam os rankings salvos neste aparelho, renderizados
+     logo acima. E envia partidas concluídas deste aparelho que
+     ainda não foram pra planilha. */
   loadSharedBoard();
+  sendPendingScores();
 })();
 </script>
 </body>

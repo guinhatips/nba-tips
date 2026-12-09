@@ -358,10 +358,10 @@ if("serviceWorker" in navigator && window.isSecureContext){
   .nba-note{color:var(--muted);font-size:13.5px;margin:6px 0 14px}
   .nba-note a{color:var(--wine);font-weight:600}
   @media (prefers-color-scheme: dark){.nba-note a{color:#ff8a7a}}
-  .games{display:grid;gap:12px}
-  @media(min-width:900px){.games{grid-template-columns:1fr 1fr}}
+  .games{display:grid;gap:12px;min-width:0}
+  @media(min-width:900px){.games{grid-template-columns:repeat(2,minmax(0,1fr))}}
   .game{background:var(--surface);border:1px solid var(--line);border-radius:16px;
-    padding:16px;box-shadow:var(--shadow)}
+    padding:16px;box-shadow:var(--shadow);min-width:0}
   .game-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
   .game-time{font-family:"Barlow Condensed",sans-serif;font-size:22px;font-weight:700;
     background:var(--black);color:#f3dfae;border-radius:10px;padding:2px 12px;line-height:1.35}
@@ -370,7 +370,8 @@ if("serviceWorker" in navigator && window.isSecureContext){
     line-height:1.15;text-transform:uppercase;letter-spacing:.3px}
   .matchup .rec{color:var(--muted);font-size:19px;font-weight:600}
   .matchup .at{color:var(--gold)}
-  .lineups{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px}
+  .lineups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:12px;min-width:0}
+  .lineup{min-width:0}
   @media(max-width:520px){.lineups{grid-template-columns:1fr}}
   .lineup h3{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
     color:var(--wine);margin:0 0 6px}

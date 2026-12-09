@@ -7087,7 +7087,7 @@ if("serviceWorker" in navigator && window.isSecureContext){
       results = results.slice(0, 8);
       searchBox.innerHTML = results.length ? results.map(function(r, i){
         return '<button type="button" data-search-i="' + i + '">'
-          + (r.kind === "Jogador"
+          + (r.kind === "Jogador" || r.kind === "Lenda"
             ? playerPhotoHtml(r.name, "pphoto-search")
             : '<img class="logo" src="' + teamLogoSrc(r.logo) + '" alt="" aria-hidden="true">')
           + '<span><span class="rname">' + r.name + '</span>'
@@ -7099,7 +7099,7 @@ if("serviceWorker" in navigator && window.isSecureContext){
         btn.addEventListener("click", function(){
           var r = results[Number(btn.getAttribute("data-search-i"))];
           hideSearch();
-          if(r.kind === "Jogador"){
+          if(r.kind === "Jogador" || r.kind === "Lenda"){
             openStats(r.name, "", searchInput, todayOppOf(r.name));
           }else{
             var card = document.querySelector('#day-hoje .game[data-teams~="' + r.abbr + '"]');

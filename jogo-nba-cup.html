@@ -2336,7 +2336,7 @@
       function startLiveGame(match) {
         const opp = teamByAbbr(match.oppAbbr);
         const res = simGame(CAMP.myTeam, opp, true);
-        PLAY = { res, match, idx: 0, paused: false, timer: null, done: false };
+        PLAY = { res, match, idx: 0, paused: false, timer: null, done: false, myPlayers: CAMP.myTeam.players };
         $("game-stage").textContent = match.label;
         $("game-venue").innerHTML = venueHTML(match);
         $("sb-logo-a").innerHTML = teamBadgeHTML("lg");
@@ -2396,8 +2396,11 @@
         li.scrollIntoView({ block: "nearest" });
       }
       function renderLiveBox(boxA) {
+        /* os jogadores exibidos são os do time da partida em reprodução:
+           na NBA Cup vêm do CAMP; no Modo Carreira, do PLAY.myPlayers */
+        const boxPlayers = (PLAY && PLAY.myPlayers) || CAMP.myTeam.players;
         $("live-box").innerHTML = "<thead><tr><th>Jogador</th><th>PTS</th><th>REB</th><th>AST</th><th>3PT</th></tr></thead><tbody>" +
-          CAMP.myTeam.players.map((p, i) => {
+          boxPlayers.map((p, i) => {
             const v = boxA ? boxA[i] : [0, 0, 0, 0];
             return "<tr><td>" + faceHTML(p.name, "sm") + " " + esc(p.name) + "</td><td><b>" + v[0] + "</b></td><td>" + v[1] + "</td><td>" + v[2] + "</td><td>" + v[3] + "</td></tr>";
           }).join("") + "</tbody>";
@@ -2406,6 +2409,9 @@
         if (!PLAY || PLAY.done) return;
         PLAY.done = true; clearInterval(PLAY.timer);
         const res = PLAY.res, match = PLAY.match; PLAY = null;
+        /* partida do Modo Carreira: quem registra o resultado e decide a
+           próxima tela é o onFinish definido por crStartLiveGame */
+        if (match && match.onFinish) { match.onFinish(res); return; }
         CAMP.lastStats = res.stats;
         const out = processUserGame(res, match);
         setTimeout(() => showPost(res, match, out), 700);
@@ -2663,6 +2669,15 @@
       $("btn-quit-cancel").addEventListener("click", () => $("modal-quit").classList.add("hidden"));
       $("btn-quit-confirm").addEventListener("click", () => {
         $("modal-quit").classList.add("hidden");
+        /* desistir no meio de uma partida AO VIVO do Modo Carreira só
+           interrompe a narração: a partida NÃO foi registrada, continua
+           pendente na carreira e nada é descartado */
+        if (PLAY && PLAY.match && PLAY.match.career) {
+          stopPlayback();
+          showView("career");
+          toast("Partida interrompida — ela continua pendente na sua carreira.");
+          return;
+        }
         stopPlayback();
         /* desistir no meio do draft online libera as minhas reservas —
            os atletas voltam pro draft dos outros jogadores da sala */
@@ -3572,6 +3587,7 @@
       let CR_HISTORY = [];         // temporadas encerradas neste aparelho
       let CR_PENDING_CONF = "East";
       let CR_STAND_TAB = "East";
+      let CR_STAT_TAB = "pts";   // sub-aba ativa do campo Estatísticas da Carreira
       const CR_CONFS = {
         East: ["atl", "bos", "bkn", "cha", "chi", "cle", "det", "ind", "mia", "mil", "nyk", "orl", "phi", "tor", "was"],
         West: ["dal", "den", "gsw", "hou", "lac", "lal", "mem", "min", "nop", "okc", "phx", "por", "sac", "sas", "uta"]
@@ -3696,8 +3712,15 @@
       function crPlayUserGame() {
         const fx = CAREER.schedule[CAREER.gameIdx];
         if (!fx) return;
+        const res = simGame(CAREER.myTeam, crTeam(fx.opp), false);
+        crRecordUserGame(res);
+      }
+      /* registra o resultado de um jogo da temporada regular já simulado
+         (usado pela simulação direta e pelo fim da partida ao vivo) */
+      function crRecordUserGame(res) {
+        const fx = CAREER.schedule[CAREER.gameIdx];
+        if (!fx) return;
         const opp = crTeam(fx.opp);
-        const res = simGame(CAREER.myTeam, opp, false);
         const won = res.sa > res.sb;
         /* forma dos titulares, igual à campanha da Copa */
         const formChanges = CAREER.myTeam.players.map((p) => {
@@ -3714,6 +3737,84 @@
         CAREER.lastResult = { opp: fx.opp, oppName: opp.name, home: fx.home, sf: res.sa, sa: res.sb, won, formChanges, stats: res.stats, gameNo: CAREER.gameIdx };
         if (CAREER.gameIdx >= 82) crFinishRegular();
         crSave();
+      }
+      /* ---------- partida AO VIVO da carreira ----------
+         Mesmo modo da NBA Cup (segundo print do Guinha): placar, relógio,
+         técnicos na lateral, narração lance a lance, box score ao vivo e
+         os controles Continuar / Pular pro fim / velocidade / som.
+         A simulação roda com o time do jogador sempre no lado A (igual à
+         Copa); ao fim da narração, o resultado é registrado na carreira
+         pela mesma função da simulação direta — e a tela da carreira
+         mostra o cartão de resultado, como já fazia. */
+      function crStartLiveGame(spec) {
+        if (!CAREER) return;
+        let oppAbbr = null, label = "", venueStr = "", homeGame = false, finish = null;
+        if (spec.type === "regular") {
+          const fx = CAREER.schedule[CAREER.gameIdx];
+          if (!fx) return;
+          oppAbbr = fx.opp; homeGame = !!fx.home;
+          label = "Temporada regular · Jogo " + (CAREER.gameIdx + 1) + " de 82";
+          venueStr = fx.home ? "Arena do seu time, sua casa" : (ARENAS[fx.opp] ? ARENAS[fx.opp].arena + ", " + ARENAS[fx.opp].city : "");
+          finish = (res) => { crRecordUserGame(res); setTimeout(() => showView("career"), 700); };
+        } else if (spec.type === "playin") {
+          const pi = CAREER.playin && CAREER.playin[spec.conf];
+          const g = pi && pi[spec.which];
+          if (!g || g.played || (g.a !== "YOU" && g.b !== "YOU")) return;
+          const userIsA = g.a === "YOU";
+          oppAbbr = userIsA ? g.b : g.a; homeGame = userIsA;
+          label = g.label;
+          venueStr = ARENAS[oppAbbr] ? ARENAS[oppAbbr].arena + ", " + ARENAS[oppAbbr].city : "";
+          finish = (res) => {
+            /* a narração simula o jogador no lado A; o registro do
+               play-in espera o placar na orientação do confronto */
+            const oriented = userIsA ? res : { sa: res.sb, sb: res.sa, stats: res.stats, events: res.events };
+            crRecordPlayinResult(spec.conf, spec.which, oriented);
+            setTimeout(() => showView("career"), 700);
+          };
+        } else if (spec.type === "series") {
+          const s = CAREER.series.find((x) => x.id === spec.id);
+          if (!s || s.done || s.round !== CAREER.poRound || (s.a !== "YOU" && s.b !== "YOU")) return;
+          const userIsA = s.a === "YOU";
+          oppAbbr = userIsA ? s.b : s.a; homeGame = userIsA;
+          label = s.roundLabel + " · Jogo " + (s.playedGames + 1) + " da série (" + s.wa + " × " + s.wb + ")";
+          venueStr = s.round === "F" ? NEUTRAL_FINAL.arena + ", " + NEUTRAL_FINAL.city : (ARENAS[oppAbbr] ? ARENAS[oppAbbr].arena + ", " + ARENAS[oppAbbr].city : "");
+          finish = (res) => {
+            const oriented = userIsA ? res : { sa: res.sb, sb: res.sa, stats: res.stats, events: res.events };
+            crRecordSeriesResult(s, oriented);
+            crSave();
+            setTimeout(() => showView("career"), 700);
+          };
+        } else return;
+        const opp = crTeam(oppAbbr);
+        const res = simGame(CAREER.myTeam, opp, true);
+        PLAY = { res, match: { career: true, onFinish: finish }, idx: 0, paused: false, timer: null, done: false, myPlayers: CAREER.myTeam.players };
+        $("game-stage").textContent = label;
+        $("game-venue").innerHTML = homeGame && spec.type === "regular"
+          ? "<span>Arena do seu time · Sua casa</span>"
+          : (ARENAS[oppAbbr] ? venueHTML({ oppAbbr }) : "");
+        if (spec.type === "series" && CAREER.series.find((x) => x.id === spec.id && x.round === "F")) {
+          $("game-venue").innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#d9a441" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-5.6-7-11a7 7 0 0 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg><span>' + esc(NEUTRAL_FINAL.arena) + ", " + esc(NEUTRAL_FINAL.city) + "</span><small>Quadra neutra</small>";
+        }
+        $("sb-logo-a").innerHTML = teamBadgeHTML("lg");
+        $("sb-logo-b").innerHTML = logoHTML(oppAbbr, true);
+        const gc = $("game-coach");
+        if (gc) {
+          const mc = CAREER.myTeam.coach, oc = COACHES[oppAbbr];
+          gc.innerHTML = '<h4>Técnicos na lateral da quadra</h4><div class="duel"><span class="cc">Seu técnico: ' + (mc ? coachFaceHTML(mc, "md") + "<span><b>" + esc(mc.name) + "</b><br />nota " + mc.rating + " · bônus +" + coachBonusText(mc.rating) + " · instruindo seu time</span>" : "—") + '</span>' +
+            '<span class="vs">×</span><span class="cc">' + esc(opp.name) + ": " + (oc ? coachFaceHTML({ abbr: oppAbbr, name: oc.nome }, "md") + "<span><b>" + esc(oc.nome) + "</b><br />nota " + oc.rating + " · bônus +" + coachBonusText(oc.rating) + "</span>" : "—") + '</span></div>';
+        }
+        $("sb-name-a").textContent = CAREER.myTeam.name;
+        $("sb-name-b").textContent = opp.name;
+        $("sb-score-a").textContent = "0"; $("sb-score-b").textContent = "0";
+        $("sb-clock").textContent = "Q1 · 12:00";
+        $("qbar-fill").style.width = "0%";
+        $("feed").innerHTML = "";
+        addFeedItem({ sys: true, text: "Vai começar: " + CAREER.myTeam.name + " × " + opp.name + " — " + label + (venueStr ? ", no " + venueStr : "") + "." });
+        if (CAREER.myTeam.coach) addFeedItem({ sys: true, text: "Na lateral da quadra, seu técnico " + CAREER.myTeam.coach.name + " (nota " + CAREER.myTeam.coach.rating + ") instrui o time — bônus de força +" + coachBonusText(CAREER.myTeam.coach.rating) + " neste jogo." });
+        renderLiveBox(null);
+        $("btn-pause").textContent = "⏸ Pausar";
+        showView("game");
+        restartTimer();
       }
       function crFinishRegular() {
         let guard = 0;
@@ -3747,6 +3848,14 @@
         const g = pi[which];
         if (!g || g.played) return;
         const res = simGame(crTeam(g.a), crTeam(g.b), false);
+        crRecordPlayinResult(conf, which, res);
+      }
+      /* registra um jogo do play-in já simulado; res vem na orientação
+         do confronto (sa = pontos de g.a, sb = pontos de g.b) */
+      function crRecordPlayinResult(conf, which, res) {
+        const pi = CAREER.playin[conf];
+        const g = pi[which];
+        if (!g || g.played) return;
         g.sa = res.sa; g.sb = res.sb; g.played = true;
         g.winner = res.sa > res.sb ? g.a : g.b;
         g.loser = res.sa > res.sb ? g.b : g.a;
@@ -3787,6 +3896,12 @@
       function crPlaySeriesGame(s) {
         if (!s || s.done) return;
         const res = simGame(crTeam(s.a), crTeam(s.b), false);
+        crRecordSeriesResult(s, res);
+      }
+      /* registra um jogo de série já simulado; res vem na orientação
+         da série (sa = pontos de s.a, sb = pontos de s.b) */
+      function crRecordSeriesResult(s, res) {
+        if (!s || s.done) return;
         if (res.sa > res.sb) s.wa++; else s.wb++;
         s.playedGames++;
         crAddStats(s.stats, crAugmentStats(res, crTeam(s.a), crTeam(s.b)));
@@ -3885,14 +4000,43 @@
             return '<tr class="' + (r.abbr === "YOU" ? "me" : "") + '"><td>' + (i + 1) + '</td><td>' + logoHTML(r.abbr) + (r.abbr === "YOU" ? "<b>" + esc(crTeamName(r.abbr)) + "</b>" : esc(crTeamName(r.abbr))) + '</td><td class="num">' + r.w + '</td><td class="num">' + r.l + '</td><td class="num">' + (r.diff > 0 ? "+" : "") + r.diff + "</td><td>" + zone + "</td></tr>";
           }).join("") + "</tbody></table>";
       }
-      function crLeadersHTML(cat, label) {
-        const arr = Object.values(CAREER.stats).filter((s) => s.gp >= 20)
-          .sort((a, b) => (b[cat] / b.gp) - (a[cat] / a.gp)).slice(0, 5);
-        if (!arr.length) return "";
-        return '<div><h4 style="margin:0 0 6px; font-family:\'Barlow Condensed\'; text-transform:uppercase; letter-spacing:.05em; color:var(--gold2);">' + label + '</h4>' +
-          arr.map((s, i) => '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:4px 0; border-top:1px dashed var(--line);">' +
-            '<span style="display:flex; align-items:center; gap:8px;">' + faceHTML(s.name, "sm") + "<span>" + (i + 1) + ". " + esc(s.name) + ' <span class="faint">· ' + esc(s.team) + '</span></span></span>' +
-            "<b>" + crF1(s[cat] / s.gp) + "</b></div>").join("") + "</div>";
+      /* ---------- estatísticas da carreira (campo com sub-abas) ----------
+         Os números vêm de CAREER.stats, que acumula o box score de cada
+         jogo da temporada regular desta carreira (times da IA e o time do
+         usuário). Cada sub-aba mostra o top 10 da categoria, ordenado pela
+         média por jogo, com total e jogos disputados. */
+      const CR_STAT_CATS = [
+        { key: "pts", tab: "Pontos", label: "Pontos por jogo", unit: "pts" },
+        { key: "reb", tab: "Rebotes", label: "Rebotes por jogo", unit: "reb" },
+        { key: "ast", tab: "Assistências", label: "Assistências por jogo", unit: "ast" },
+        { key: "tpm", tab: "Bolas de 3", label: "Bolas de 3 por jogo", unit: "3pt" },
+        { key: "stl", tab: "Roubos", label: "Roubos por jogo", unit: "rou" },
+        { key: "blk", tab: "Tocos", label: "Tocos por jogo", unit: "toc" }
+      ];
+      function crStatsHTML() {
+        const cat = CR_STAT_CATS.find((c) => c.key === CR_STAT_TAB) || CR_STAT_CATS[0];
+        const tabs = '<div class="seg wrap" role="group" aria-label="Escolher a categoria das estatísticas da carreira" style="margin-bottom:12px;">' +
+          CR_STAT_CATS.map((c) => '<button type="button" data-cr="stat-' + c.key + '" class="' + (c.key === cat.key ? "on" : "") + '">' + c.tab + "</button>").join("") + "</div>";
+        const all = Object.values(CAREER.stats).filter((s) => s.gp > 0)
+          .sort((a, b) => ((b[cat.key] / b.gp) - (a[cat.key] / a.gp)) || (b[cat.key] - a[cat.key]) || (b.gp - a.gp));
+        if (!all.length) {
+          return tabs + '<p class="muted" style="margin:0;">Nenhum jogo disputado ainda nesta temporada. Assim que a bola subir, os líderes de cada categoria aparecem aqui, atualizados jogo a jogo.</p>';
+        }
+        const row = (s, rank) => {
+          const mine = s.abbr === "YOU";
+          return '<div style="display:flex; align-items:center; gap:10px; padding:7px 8px; border-top:1px dashed var(--line); border-radius:8px;' + (mine ? " background:rgba(217,164,65,.09);" : "") + '">' +
+            '<span style="font-family:\'Barlow Condensed\'; font-weight:800; color:var(--gold2); font-size:1.05rem; min-width:22px; text-align:center;">' + rank + "</span>" +
+            faceHTML(s.name, "sm") +
+            '<span style="flex:1; min-width:0;"><b>' + esc(s.name) + "</b>" + (mine ? ' <span class="badge gold">Seu time</span>' : "") + '<br /><span class="faint" style="font-size:.84rem;">' + esc(s.team) + " · " + s.gp + (s.gp === 1 ? " jogo" : " jogos") + " · total " + s[cat.key] + "</span></span>" +
+            '<span style="text-align:right; flex:none;"><b style="font-family:\'Barlow Condensed\'; font-size:1.35rem; color:var(--gold2);">' + crF1(s[cat.key] / s.gp) + '</b><br /><span class="faint" style="font-size:.72rem; text-transform:uppercase; letter-spacing:.06em;">' + cat.unit + "/jogo</span></span></div>";
+        };
+        let list = all.slice(0, 10).map((s, i) => row(s, i + 1)).join("");
+        /* se o melhor jogador do time do usuário ficou fora do top 10, mostra a posição dele logo abaixo */
+        const myBestIdx = all.findIndex((s) => s.abbr === "YOU");
+        if (myBestIdx >= 10) {
+          list += '<p class="faint" style="margin:12px 0 2px; font-size:.8rem; font-weight:700; text-transform:uppercase; letter-spacing:.06em;">Seu melhor na categoria</p>' + row(all[myBestIdx], myBestIdx + 1);
+        }
+        return tabs + '<h4 style="margin:0 0 4px; font-family:\'Barlow Condensed\'; text-transform:uppercase; letter-spacing:.05em; color:var(--gold2);">Líderes · ' + cat.label + "</h4>" + list;
       }
       function crPhaseLabel() {
         if (!CAREER) return "Temporada regular";
@@ -3934,28 +4078,16 @@
             '<div class="card"><h3 class="section-title" style="font-size:1.3rem;">Conferência ' + CR_CONF_NAME[CR_STAND_TAB] + '</h3>' + crStandingsHTML(CR_STAND_TAB) +
             '<div class="seg wrap" role="group" aria-label="Escolher a conferência da classificação" style="margin-top:12px;"><button type="button" data-cr="tab-east" class="' + (CR_STAND_TAB === "East" ? "on" : "") + '">Leste</button><button type="button" data-cr="tab-west" class="' + (CR_STAND_TAB === "West" ? "on" : "") + '">Oeste</button></div>' +
             '<p class="faint" style="font-size:.86rem; margin:10px 0 0;">Os 6 primeiros vão direto aos playoffs; do 7º ao 10º disputam o play-in. Desempate: saldo de pontos, depois pontos marcados.</p></div>' +
-            '<div class="card"><h3 class="section-title" style="font-size:1.3rem;">Seu elenco na temporada</h3>' + crRosterHTML() + "</div></div>";
-          if (CAREER.gameIdx >= 3) {
-            html += '<div class="card" style="margin-top:14px;"><h3 class="section-title" style="font-size:1.3rem;">Líderes da temporada</h3><div class="grid2">' +
-              crLeadersHTML("pts", "Pontos por jogo") + crLeadersHTML("reb", "Rebotes por jogo") +
-              crLeadersHTML("ast", "Assistências por jogo") + crLeadersHTML("tpm", "Bolas de 3 por jogo") +
-              crLeadersHTML("stl", "Roubos por jogo") + crLeadersHTML("blk", "Tocos por jogo") +
-              "</div></div>";
-          }
+            '<div class="card"><h3 class="section-title" style="font-size:1.3rem;">Estatísticas da Carreira</h3>' +
+            '<p class="faint" style="font-size:.86rem; margin:0 0 12px;">Os líderes da SUA temporada, em todos os times da liga, atualizados a cada jogo da carreira. Troque a sub-aba para ver cada categoria — os números são as médias por jogo da temporada regular.</p>' +
+            crStatsHTML() + "</div></div>";
           html += '<div style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap;"><button class="btn ghost" type="button" data-cr="quit">Desistir da carreira</button></div>';
+        } else {
+          html += '<div class="card" style="margin-top:14px;"><h3 class="section-title" style="font-size:1.3rem;">Estatísticas da Carreira</h3>' +
+            '<p class="faint" style="font-size:.86rem; margin:0 0 12px;">Os líderes finais da temporada regular desta carreira. Troque a sub-aba para ver cada categoria — os números são as médias por jogo.</p>' +
+            crStatsHTML() + "</div>";
         }
         body.innerHTML = html;
-      }
-      function crRosterHTML() {
-        return CAREER.myTeam.players.map((pl) => {
-          const s = CAREER.stats["YOU|" + pl.name];
-          const line = s && s.gp > 0 ? crF1(s.pts / s.gp) + " pts · " + crF1(s.reb / s.gp) + " reb · " + crF1(s.ast / s.gp) + " ast em " + s.gp + " jogos" : "ainda não jogou";
-          return '<div style="display:flex; align-items:center; gap:10px; padding:7px 0; border-top:1px dashed var(--line);">' + faceHTML(pl.name, "sm") +
-            '<span style="flex:1;"><b>' + esc(pl.name) + '</b> <span class="faint">· ' + pl.pos + " · " + esc(TEAMS[pl.abbr] ? TEAMS[pl.abbr].name : "") + '</span><br /><span class="faint" style="font-size:.85rem;">' + line + "</span></span>" +
-            "<span>" + ((pl.form || 0) > 0 ? "🔥" : (pl.form || 0) < 0 ? "❄️" : "") + '</span>' +
-            '<span class="rating" style="font-size:1.15rem;">' + effRating(pl, true) + "</span></div>";
-        }).join("") +
-          (CAREER.myTeam.coach ? '<div class="coach-strip">' + coachFaceHTML(CAREER.myTeam.coach, "md") + '<span class="cinfo"><span class="cname">' + esc(CAREER.myTeam.coach.name) + '</span><br /><span class="cmeta">Técnico · ' + esc(CAREER.myTeam.coach.team) + " · bônus de força +" + coachBonusText(CAREER.myTeam.coach.rating) + " em todo jogo</span></span>" + '<span class="poschip">TEC</span></div>' : "");
       }
       function crRenderRegular() {
         const fx = CAREER.schedule[CAREER.gameIdx];
@@ -4077,12 +4209,14 @@
         else if (act === "conf-west") { CR_PENDING_CONF = "West"; crRender(); }
         else if (act === "tab-east") { CR_STAND_TAB = "East"; crRender(); }
         else if (act === "tab-west") { CR_STAND_TAB = "West"; crRender(); }
+        else if (act.indexOf("stat-") === 0) { CR_STAT_TAB = act.slice(5); crRender(); }
         else if (act === "start") { openSetup("career", "career"); }
-        else if (act === "play") { toast("Simulando a partida…"); crBusy(() => crPlayUserGame()); }
+        else if (act === "play") { crStartLiveGame({ type: "regular" }); }
         else if (act === "sim-regular") { toast("Simulando o restante da temporada regular…"); crBusy(() => { let g = 0; while (CAREER && CAREER.phase === "regular" && g++ < 90) crPlayUserGame(); }); }
-        else if (act === "play-pi" || act === "sim-pi") { crPlayPlayinGame(b.getAttribute("data-conf"), b.getAttribute("data-which")); crRender(); }
+        else if (act === "play-pi") { crStartLiveGame({ type: "playin", conf: b.getAttribute("data-conf"), which: b.getAttribute("data-which") }); }
+        else if (act === "sim-pi") { crPlayPlayinGame(b.getAttribute("data-conf"), b.getAttribute("data-which")); crRender(); }
         else if (act === "sim-playin") { crBusy(() => crSimPlayinAll()); }
-        else if (act === "play-series") { const s = CAREER.series.find((x) => x.id === b.getAttribute("data-id")); toast("Simulando o jogo da série…"); crBusy(() => crPlaySeriesGame(s)); }
+        else if (act === "play-series") { crStartLiveGame({ type: "series", id: b.getAttribute("data-id") }); }
         else if (act === "sim-series") { const s = CAREER.series.find((x) => x.id === b.getAttribute("data-id")); crBusy(() => { let g = 0; while (s && !s.done && g++ < 7) crPlaySeriesGame(s); }); }
         else if (act === "sim-post") { toast("Simulando os playoffs até sair o campeão…"); crBusy(() => crSimPostseasonAll()); }
         else if (act === "new-season") { CAREER = null; crSave(); crRender(); }

@@ -353,6 +353,10 @@
       }
       .logo-opt.on{ border-color:var(--gold); background:rgba(217,164,65,.1); color:var(--gold2); }
       .logo-opt .team-badge{ width:46px; height:46px; margin-right:0; }
+      .setup-preview{ display:flex; align-items:center; gap:14px; padding:12px; border:1px solid var(--gold-dim); border-radius:11px; background:rgba(217,164,65,.06); margin-bottom:16px; }
+      .setup-preview .sp-name{ font-family:"Barlow Condensed"; font-weight:800; font-size:1.6rem; text-transform:uppercase; line-height:1; }
+      .setup-preview .sp-coach{ color:var(--muted); font-size:.9rem; margin-top:3px; }
+      .member-row .team-badge.md{ margin-right:0; }
 
       /* ---------- arena / ranking ---------- */
       .arena-band{ position:relative; border-radius:var(--radius); overflow:hidden; border:1px solid var(--line); margin-bottom:14px; }
@@ -569,14 +573,15 @@
               <span id="home-team-badge"></span>
               <div style="flex:1; min-width:170px;">
                 <div id="home-team-name" style="font-family:'Barlow Condensed'; font-weight:800; font-size:1.7rem; text-transform:uppercase; line-height:1;">Seu time</div>
-                <p class="faint" style="margin:5px 0 0; font-size:.88rem;">Nome e logo aparecem na tabela, no chaveamento e na tela de campeão. Pode trocar quando quiser, até no meio de uma campanha.</p>
+                <p class="faint" id="home-team-coach" style="margin:5px 0 0; font-size:.9rem;"></p>
+                <p class="faint" style="margin:5px 0 0; font-size:.88rem;">Treinador, nome e logo aparecem na tabela, no chaveamento e na tela de campeão. Você define tudo na etapa antes do draft — e pode trocar quando quiser, até no meio de uma campanha.</p>
               </div>
-              <button class="btn" id="btn-edit-team-home" type="button">Editar nome e logo</button>
+              <button class="btn" id="btn-edit-team-home" type="button">Editar treinador, time e logo</button>
             </div>
           </div>
           <div class="card" style="margin-top:14px;">
             <h3 class="section-title" style="font-size:1.3rem;">Jogar online com amigos</h3>
-            <p class="muted" style="margin:0 0 12px;">Crie uma <b class="gold">sala reservada com código</b> e jogue a NBA Cup com a galera: até <b class="gold">30 jogadores</b> por sala, todos no mesmo torneio. Quem cria a sala é o líder e aceita quem pede para entrar. Todo mundo precisa de conta com e-mail confirmado — a mesma validação que você já fez aqui.</p>
+            <p class="muted" style="margin:0 0 12px;">Crie uma <b class="gold">sala reservada com código</b> e jogue a NBA Cup com a galera: até <b class="gold">30 jogadores</b> por sala, todos no mesmo torneio. Quem cria a sala é o líder e aceita quem pede para entrar. Todo mundo precisa de conta com e-mail confirmado — a mesma validação que você já fez aqui. Na sala, antes do draft, cada jogador define o próprio nome de treinador, o nome do time e a logo fictícia do time — igualzinho ao modo solo.</p>
             <div style="display:flex; gap:10px; flex-wrap:wrap;">
               <button class="btn primary" id="btn-online-create" type="button">Criar sala</button>
               <button class="btn" id="btn-online-join-open" type="button">Entrar com código</button>
@@ -612,6 +617,7 @@
             <button class="btn small" id="btn-reroll" type="button">Sortear outro grupo (3)</button>
             <button class="btn small ghost btn-quit" type="button">Voltar ao início</button>
           </div>
+          <div id="draft-identity" style="display:flex; align-items:center; gap:10px; margin:0 0 10px;"></div>
           <p class="muted" id="draft-hint" style="margin:0 0 14px;">Escolha 1 jogador deste grupo misto, com jogadores de times diferentes, só na vaga da própria posição. Depois de fechar os 5 titulares, vem a Contratação do técnico — a 6ª escolha do draft.</p>
           <div class="draft-layout">
             <div class="card court-box">
@@ -832,6 +838,33 @@
           </div>
         </section>
 
+        <!-- SETUP PRE-DRAFT -->
+        <section id="view-setup" class="hidden">
+          <div class="draft-head">
+            <h2 id="setup-title">Antes do draft</h2>
+            <span class="tag wine" id="setup-mode-tag">Modo solo · antes do draft</span>
+            <span style="margin-left:auto;"></span>
+            <button class="btn small ghost" id="btn-setup-back" type="button">Voltar</button>
+          </div>
+          <p class="muted" style="margin:0 0 14px;">Defina quem comanda o time, como ele se chama e qual é a cara dele — <b class="gold">tudo antes da primeira escolha do draft</b>. Vale no modo solo e na sala online com os amigos: treinador, nome e logo aparecem na tabela, no chaveamento, na lista da sala e na tela de campeão.</p>
+          <div class="card">
+            <div class="setup-preview">
+              <span id="setup-preview-badge"></span>
+              <div style="min-width:0;">
+                <div class="sp-name" id="setup-preview-name">Seu time</div>
+                <div class="sp-coach" id="setup-preview-coach">Treinador: você</div>
+              </div>
+            </div>
+            <div class="field"><label for="setup-coach-name">1 · Seu nome — você é o treinador</label><input id="setup-coach-name" type="text" maxlength="30" autocomplete="name" placeholder="Ex.: Guinha" /><p class="faint" style="font-size:.85rem; margin:6px 0 0;">É o nome do jogador que comanda o time: aparece como treinador na sala, no ranking e nas telas do torneio.</p></div>
+            <div class="field"><label for="setup-team-name">2 · Nome do time</label><input id="setup-team-name" type="text" maxlength="26" placeholder="Ex.: Lobos do Guinha" /></div>
+            <div class="field" style="margin-bottom:4px;"><label>3 · Logo do time</label><div class="logo-grid" id="setup-logo-grid"></div><p class="faint" style="font-size:.85rem; margin:6px 0 0;">Emblemas fictícios criados pro jogo, inspirados em basquete — nenhum é logo de time da NBA.</p></div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px;">
+              <button class="btn ghost" id="btn-setup-cancel" type="button" style="flex:1;">Cancelar</button>
+              <button class="btn primary" id="btn-setup-confirm" type="button" style="flex:2;">Salvar e rolar o sorteio</button>
+            </div>
+          </div>
+        </section>
+
         <!-- ONLINE -->
         <section id="view-online" class="hidden">
           <div class="draft-head">
@@ -884,6 +917,18 @@
                 <button type="button" data-s="hide">Ocultar forças</button>
               </div>
             </div>
+            <div class="card hidden" id="room-identity-card" style="margin-top:14px;">
+              <h3 class="section-title" style="font-size:1.3rem;">Treinador, time e logo</h3>
+              <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+                <span id="room-team-badge"></span>
+                <div style="flex:1; min-width:170px;">
+                  <div id="room-team-name" style="font-family:'Barlow Condensed'; font-weight:800; font-size:1.7rem; text-transform:uppercase; line-height:1;">Seu time</div>
+                  <p class="faint" id="room-coach-name" style="margin:5px 0 0; font-size:.9rem;"></p>
+                  <p class="faint" style="margin:5px 0 0; font-size:.88rem;">Defina seu nome de treinador, o nome do time e a logo fictícia <b class="gold">antes de iniciar o draft</b> — é assim que os amigos vão te ver na sala.</p>
+                </div>
+                <button class="btn" id="btn-room-edit-identity" type="button">Editar treinador, time e logo</button>
+              </div>
+            </div>
             <div class="card hidden" id="room-actions" style="margin-top:14px;">
               <h3 class="section-title" style="font-size:1.3rem;" id="room-actions-title">Seu time na sala</h3>
               <p class="muted" id="room-actions-text" style="margin:0 0 12px;"></p>
@@ -905,6 +950,7 @@
     <div id="modal-team" class="modal-veil hidden">
       <div class="card modal" style="max-width:520px;">
         <h2>Seu time</h2>
+        <div class="field"><label for="team-coach-input">Seu nome — você é o treinador</label><input id="team-coach-input" type="text" maxlength="30" placeholder="Ex.: Guinha" /></div>
         <div class="field"><label for="team-name-input">Nome do time</label><input id="team-name-input" type="text" maxlength="26" placeholder="Ex.: Lobos do Guinha" /></div>
         <div class="field" style="margin-bottom:4px;"><label>Logo do time</label><div class="logo-grid" id="team-logo-grid"></div></div>
         <p class="faint" style="font-size:.85rem; margin:6px 0 0;">Emblemas fictícios, inspirados em logos de basquete.</p>
@@ -1117,7 +1163,7 @@
         window.scrollTo(0, 0);
       }
       function showView(name) {
-        ["home", "draft", "hub", "game", "post", "end", "ranking", "online"].forEach((v) => $("view-" + v).classList.toggle("hidden", v !== name));
+        ["home", "draft", "hub", "game", "post", "end", "ranking", "online", "setup"].forEach((v) => $("view-" + v).classList.toggle("hidden", v !== name));
         window.scrollTo(0, 0);
       }
       try {
@@ -1300,23 +1346,46 @@
       }
       function getTeamIdentity() { try { return JSON.parse(localStorage.getItem(teamKey()) || "null"); } catch (e) { return null; } }
       function defaultTeamName() { return "Time de " + firstName(currentUser ? (currentUser.displayName || "Jogador") : "Jogador"); }
+      function defaultCoachName() { return currentUser ? (currentUser.displayName || currentUser.email.split("@")[0]) : "Jogador"; }
+      /* O jogador É o treinador do próprio time: o nome dele (editável na
+         etapa pré-draft) é o que aparece como treinador na sala e no ranking. */
+      function coachName() { const t = getTeamIdentity(); return (t && t.coach) ? t.coach : defaultCoachName(); }
       function teamName() { const t = getTeamIdentity(); return (t && t.name) ? t.name : defaultTeamName(); }
       function teamLogoId() { const t = getTeamIdentity(); return (t && TEAM_LOGOS.some((l) => l.id === t.logo)) ? t.logo : TEAM_LOGOS[0].id; }
-      function teamBadgeHTML(size) {
-        const l = TEAM_LOGOS.find((x) => x.id === teamLogoId()) || TEAM_LOGOS[0];
-        return '<span class="team-badge ' + (size || "md") + '" role="img" aria-label="Logo do seu time: ' + esc(l.name) + '">' + l.svg + "</span>";
+      function teamBadgeHTML(size, logoId) {
+        const l = TEAM_LOGOS.find((x) => x.id === (logoId || teamLogoId())) || TEAM_LOGOS[0];
+        return '<span class="team-badge ' + (size || "md") + '" role="img" aria-label="Logo do time: ' + esc(l.name) + '">' + l.svg + "</span>";
       }
       function renderTeamCard() {
-        const b = $("home-team-badge"), n = $("home-team-name");
+        const b = $("home-team-badge"), n = $("home-team-name"), c = $("home-team-coach");
         if (b) b.innerHTML = teamBadgeHTML("lg");
         if (n) n.textContent = teamName();
+        if (c) c.textContent = "Treinador: " + coachName() + " (você)";
+        const rb = $("room-team-badge"), rn = $("room-team-name"), rc = $("room-coach-name");
+        if (rb) rb.innerHTML = teamBadgeHTML("lg");
+        if (rn) rn.textContent = teamName();
+        if (rc) rc.textContent = "Treinador: " + coachName() + " (você)";
+      }
+      /* Nome de treinador escolhido vale também como nome de exibição da
+         conta (perfil do Firebase) e no topo do app — sem bloquear o jogo
+         se a rede falhar. */
+      function syncCoachProfile(coach) {
+        const el = $("who-name"); if (el) el.textContent = coach;
+        if (currentUser && coach && currentUser.displayName !== coach) {
+          try { currentUser.displayName = coach; } catch (e) {}
+          if (typeof currentUser.updateProfile === "function") {
+            try { currentUser.updateProfile({ displayName: coach }).catch(() => {}); } catch (e) {}
+          }
+        }
       }
       async function syncRankingTeamName() {
         if (!db || !currentUser || !currentUser.email) return;
-        try { await db.collection("ranking").doc(currentUser.email).update({ time: teamName() }); } catch (e) { /* sem registro no ranking ainda — tudo bem */ }
+        try { await db.collection("ranking").doc(currentUser.email).update({ time: teamName(), nome: coachName() }); } catch (e) { /* sem registro no ranking ainda — tudo bem */ }
       }
-      function saveTeamIdentity(name, logoId) {
-        try { localStorage.setItem(teamKey(), JSON.stringify({ name: name, logo: logoId })); } catch (e) {}
+      function saveTeamIdentity(name, logoId, coach) {
+        const prev = getTeamIdentity();
+        const coachVal = coach !== undefined ? coach : (prev && prev.coach) || null;
+        try { localStorage.setItem(teamKey(), JSON.stringify({ name: name, logo: logoId, coach: coachVal })); } catch (e) {}
         if (CAMP) { CAMP.myTeam.name = name; saveCampaign(); }
         renderTeamCard();
         syncRankingTeamName();
@@ -1333,6 +1402,7 @@
       }
       function openTeamEditor() {
         teamEditLogo = teamLogoId();
+        $("team-coach-input").value = coachName();
         $("team-name-input").value = teamName();
         renderTeamLogoGrid();
         $("modal-team").classList.remove("hidden");
@@ -1340,13 +1410,93 @@
       $("btn-team-cancel").addEventListener("click", () => $("modal-team").classList.add("hidden"));
       $("btn-team-save").addEventListener("click", () => {
         const name = $("team-name-input").value.trim() || defaultTeamName();
-        saveTeamIdentity(name, teamEditLogo || teamLogoId());
+        const coach = $("team-coach-input").value.trim() || defaultCoachName();
+        saveTeamIdentity(name, teamEditLogo || teamLogoId(), coach);
+        syncCoachProfile(coach);
+        syncRoomIdentity();
         $("modal-team").classList.add("hidden");
         if (CAMP && CAMP.stage !== "done" && !$("view-hub").classList.contains("hidden")) openHub();
         toast("Time atualizado: " + name);
       });
       $("btn-edit-team-home").addEventListener("click", openTeamEditor);
       $("btn-edit-team-hub").addEventListener("click", openTeamEditor);
+
+      /* ================= SETUP PRE-DRAFT (treinador + nome do time + logo) ================= */
+      /* Etapa obrigatória antes de qualquer draft — solo ou online:
+         1) nome do jogador, que é o treinador do time; 2) nome do time;
+         3) logo fictícia do time (as criadas pro jogo, nenhuma da NBA).
+         No online, salvar aqui também atualiza o meu registro na sala
+         (nome/time/logo) pra galera ver antes mesmo do draft. */
+      let SETUP_MODE = "solo";   // "solo" | "online"
+      let SETUP_FROM = "home";   // tela de retorno do Cancelar
+      let setupLogo = null;
+      function renderSetupLogoGrid() {
+        $("setup-logo-grid").innerHTML = TEAM_LOGOS.map((l) =>
+          '<button type="button" class="logo-opt' + (l.id === setupLogo ? " on" : "") + '" data-logo="' + l.id + '"><span class="team-badge">' + l.svg + "</span>" + esc(l.name) + "</button>").join("");
+        $("setup-logo-grid").querySelectorAll(".logo-opt").forEach((b) => b.addEventListener("click", () => {
+          setupLogo = b.getAttribute("data-logo");
+          renderSetupLogoGrid();
+          syncSetupPreview();
+        }));
+      }
+      function syncSetupPreview() {
+        const badge = $("setup-preview-badge");
+        if (badge) badge.innerHTML = teamBadgeHTML("lg", setupLogo || teamLogoId());
+        const nm = $("setup-preview-name");
+        if (nm) nm.textContent = $("setup-team-name").value.trim() || teamName();
+        const co = $("setup-preview-coach");
+        if (co) co.textContent = "Treinador: " + ($("setup-coach-name").value.trim() || coachName()) + " (você)";
+      }
+      function openSetup(mode, from) {
+        SETUP_MODE = mode;
+        SETUP_FROM = from || (mode === "online" ? "online" : "home");
+        setupLogo = teamLogoId();
+        $("setup-coach-name").value = coachName();
+        $("setup-team-name").value = teamName();
+        $("setup-title").textContent = mode === "online" ? "Seu time na sala — antes do draft" : "Antes do draft";
+        $("setup-mode-tag").textContent = mode === "online" ? "Sala online · antes do draft" : "Modo solo · antes do draft";
+        $("btn-setup-confirm").textContent = mode === "online" ? "Salvar e ir para o draft da sala" : "Salvar e rolar o sorteio";
+        renderSetupLogoGrid();
+        syncSetupPreview();
+        showView("setup");
+      }
+      function setupCancel() {
+        if (SETUP_MODE === "online") showView("online");
+        else showView(SETUP_FROM === "end" ? "end" : "home");
+      }
+      async function syncRoomIdentity() {
+        if (!db || !ROOM_CODE || !ROOM || !currentUser) return;
+        const me = myMember();
+        if (!me || me.status !== "aceito") return;
+        try {
+          await roomTransact((data) => ({
+            membros: (data.membros || []).map((m) => m.email === currentUser.email
+              ? Object.assign({}, m, { nome: coachName(), time: teamName(), logo: teamLogoId() }) : m)
+          }));
+        } catch (e) { /* a sala atualiza no finishOnlineDraft de qualquer jeito */ }
+      }
+      function confirmSetup() {
+        const coach = $("setup-coach-name").value.trim() || defaultCoachName();
+        const name = $("setup-team-name").value.trim() || defaultTeamName();
+        saveTeamIdentity(name, setupLogo || teamLogoId(), coach);
+        syncCoachProfile(coach);
+        if (SETUP_MODE === "online") {
+          syncRoomIdentity();
+          ONLINE_DRAFT = true;
+          startDraft();
+        } else {
+          ONLINE_DRAFT = false;
+          CAMP = null;
+          clearCampaignSave();
+          startDraft();
+        }
+        toast("Time definido: " + name + " · Treinador " + coach);
+      }
+      $("setup-coach-name").addEventListener("input", syncSetupPreview);
+      $("setup-team-name").addEventListener("input", syncSetupPreview);
+      $("btn-setup-confirm").addEventListener("click", confirmSetup);
+      $("btn-setup-cancel").addEventListener("click", setupCancel);
+      $("btn-setup-back").addEventListener("click", setupCancel);
 
       /* ================= STATE ================= */
       let CAMP = null;         // campanha ativa
@@ -1432,6 +1582,8 @@
         const done = n >= 5 && !!DRAFT.coach;
         const hide = hideStrengths();
         syncStrengthSeg();
+        const di = $("draft-identity");
+        if (di) di.innerHTML = teamBadgeHTML("md") + '<span style="min-width:0;"><b style="font-family:Barlow Condensed, sans-serif; font-size:1.3rem; text-transform:uppercase; letter-spacing:.03em; line-height:1;">' + esc(teamName()) + '</b><br /><span class="faint" style="font-size:.85rem;">Treinador: ' + esc(coachName()) + (ONLINE_DRAFT ? " · draft da sala online" : " · modo solo") + "</span></span>";
         $("draft-title").textContent = done ? "Escalação fechada — 6/6" : coachPhase ? "Contratação do técnico — 6/6" : "Contratação " + (n + 1) + "/6";
         $("draft-pot").textContent = coachPhase || done ? "Comissão técnica" : "Elenco misto";
         const teamsInPool = new Set(DRAFT.pool.map((p) => p.abbr)).size;
@@ -1540,7 +1692,7 @@
         DRAFT.rerolls--;
         if (DRAFT.picks.length >= 5) genCoachPool(); else genDraftPool();
       });
-      $("btn-start-draft").addEventListener("click", () => { ONLINE_DRAFT = false; CAMP = null; clearCampaignSave(); startDraft(); });
+      $("btn-start-draft").addEventListener("click", () => openSetup("solo", "home"));
       $("btn-continue").addEventListener("click", () => {
         const saved = loadCampaign();
         if (saved) { CAMP = saved; openHub(); } else toast("Nenhuma campanha salva encontrada.");
@@ -2238,7 +2390,7 @@
         if (roomCode) publishRoomProgress();
         openHub();
       });
-      $("btn-new-draft").addEventListener("click", () => { ONLINE_DRAFT = false; CAMP = null; clearCampaignSave(); startDraft(); });
+      $("btn-new-draft").addEventListener("click", () => openSetup("solo", "end"));
       $("btn-end-home").addEventListener("click", () => { refreshHome(); showView("home"); });
 
       /* ================= RANKING (Firestore — compartilhado, por e-mail) ================= */
@@ -2401,7 +2553,7 @@
         } catch (e) { setRoomMsg(roomError(e)); }
       }
       function memberEntry(status) {
-        return { email: currentUser.email, nome: currentUser.displayName || currentUser.email.split("@")[0], time: teamName(), logo: teamLogoId(), status: status, entrouEm: Date.now(), pronto: false, timeData: null, progresso: null };
+        return { email: currentUser.email, nome: coachName(), time: teamName(), logo: teamLogoId(), status: status, entrouEm: Date.now(), pronto: false, timeData: null, progresso: null };
       }
       function setRoomMsg(msg, ok) { const el = $("room-msg"); if (el) { el.textContent = msg || ""; el.className = "auth-msg " + (ok ? "ok" : "err"); } }
       function setJoinMsg(msg, ok) { const el = $("join-msg"); if (el) { el.textContent = msg || ""; el.className = "auth-msg " + (ok ? "ok" : "err"); } }
@@ -2496,7 +2648,7 @@
         if (leader && pendentes.length && ROOM.estado === "aguardando") {
           pendCard.classList.remove("hidden");
           $("room-pending").innerHTML = pendentes.map((m) =>
-            '<div class="member-row"><span class="face md"><span class="face-init">' + esc(initials(m.nome)) + '</span></span>' +
+            '<div class="member-row">' + teamBadgeHTML("md", m.logo) +
             '<span class="minfo"><span class="mname">' + esc(m.nome) + '</span><br /><span class="mteam">' + esc(m.time || "") + '</span></span>' +
             '<button class="btn small" data-accept="' + esc(m.email) + '" type="button">Aceitar</button>' +
             '<button class="btn small ghost" data-reject="' + esc(m.email) + '" type="button">Recusar</button></div>').join("");
@@ -2517,7 +2669,7 @@
           }
           const kick = (leader && ROOM.estado === "aguardando" && m.status === "aceito" && currentUser && m.email !== currentUser.email)
             ? '<button class="btn small ghost" data-kick="' + esc(m.email) + '" type="button">Remover</button>' : "";
-          return '<div class="member-row"><span class="face md"><span class="face-init">' + esc(initials(m.nome)) + '</span></span>' +
+          return '<div class="member-row">' + teamBadgeHTML("md", m.logo) +
             '<span class="minfo"><span class="mname">' + esc(m.nome) + "</span> " + badges.join(" ") + '<br /><span class="mteam">' + esc(m.time || "") + (prog ? " · " + esc(prog) : "") + "</span></span>" + kick + "</div>";
         }).join("") : '<p class="muted" style="margin:0;">Ninguém na sala ainda.</p>';
         $("room-members").querySelectorAll("[data-kick]").forEach((b) => b.addEventListener("click", () => kickMember(b.getAttribute("data-kick"))));
@@ -2537,6 +2689,9 @@
               ? "O líder desta sala ocultou as forças: no seu draft os cards mostram só foto, nome, posição e time — sem nota e sem médias. Quem escolhe é só o líder, antes de o torneio começar."
               : "O líder desta sala deixou as forças visíveis: no seu draft você vê a nota e as médias dos jogadores. Quem escolhe é só o líder, antes de o torneio começar.");
         }
+        const idCard = $("room-identity-card");
+        const showId = !!(me && me.status === "aceito" && ROOM.estado === "aguardando");
+        if (idCard) { idCard.classList.toggle("hidden", !showId); if (showId) renderTeamCard(); }
         const act = $("room-actions");
         const showAct = !!(me && me.status === "aceito");
         act.classList.toggle("hidden", !showAct);
@@ -2549,7 +2704,7 @@
         if (ROOM.estado === "aguardando") {
           title.textContent = "Seu time na sala";
           if (!me.pronto) {
-            text.textContent = "Monte seu time no draft normal (5 jogadores + técnico, grupos mistos embaralhados). Ele entra no torneio da sala quando o líder iniciar.";
+            text.textContent = "Confira acima seu treinador, o nome do time e a logo — tudo definido antes do draft. Depois monte seu time no draft normal (5 jogadores + técnico, grupos mistos embaralhados). Ele entra no torneio da sala quando o líder iniciar.";
             bDraft.classList.remove("hidden"); bDraft.textContent = "Montar meu time";
           } else {
             text.textContent = "Seu time está pronto: " + me.time + ". Prontos: " + prontos + " de " + aceitos.length + " jogadores. Esperando o líder iniciar o torneio.";
@@ -2643,7 +2798,7 @@
         DRAFT = null;
         ONLINE_DRAFT = false;
         roomTransact((data) => ({
-          membros: (data.membros || []).map((m) => m.email === currentUser.email ? Object.assign({}, m, { status: "aceito", pronto: true, time: teamName(), logo: teamLogoId(), timeData: teamData }) : m)
+          membros: (data.membros || []).map((m) => m.email === currentUser.email ? Object.assign({}, m, { status: "aceito", pronto: true, nome: coachName(), time: teamName(), logo: teamLogoId(), timeData: teamData }) : m)
         })).then(() => toast("Time pronto na sala! Agora é esperar o líder iniciar o torneio."))
           .catch((e) => setRoomMsg(roomError(e)));
         showView("online");
@@ -2721,7 +2876,8 @@
       });
       $("btn-leave-room").addEventListener("click", leaveRoom);
       $("room-strength-seg").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => setRoomStrength(b.getAttribute("data-s") === "hide")));
-      $("btn-room-draft").addEventListener("click", () => { ONLINE_DRAFT = true; startDraft(); });
+      $("btn-room-draft").addEventListener("click", () => openSetup("online", "online"));
+      $("btn-room-edit-identity").addEventListener("click", () => openSetup("online", "online"));
       $("btn-room-start").addEventListener("click", startRoomTournament);
       $("btn-room-play").addEventListener("click", startOnlinePlay);
       $("btn-room-hub").addEventListener("click", () => {

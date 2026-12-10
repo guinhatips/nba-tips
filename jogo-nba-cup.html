@@ -318,6 +318,27 @@
       #yt-holder{ position:absolute; width:1px; height:1px; overflow:hidden; opacity:0; pointer-events:none; left:-10px; top:-10px; }
       @media (max-width:560px){ .musicbar .mtime{ display:none; } }
 
+      /* ---------- time do usuario (nome + logo ficticio) ---------- */
+      .team-badge{
+        position:relative; flex:none; border-radius:50%; overflow:hidden; display:inline-flex;
+        align-items:center; justify-content:center; vertical-align:middle;
+        background:radial-gradient(circle at 35% 30%, #3a1520, #170b0f); border:2px solid var(--gold-dim);
+      }
+      .team-badge svg{ width:80%; height:80%; display:block; }
+      .team-badge.sm{ width:30px; height:30px; border-width:1px; margin-right:7px; }
+      .team-badge.md{ width:44px; height:44px; }
+      .team-badge.lg{ width:58px; height:58px; }
+      .team-badge.xl{ width:132px; height:132px; border-width:3px; box-shadow:0 8px 30px rgba(217,164,65,.3); }
+      .logo-grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:6px; }
+      @media (max-width:480px){ .logo-grid{ grid-template-columns:repeat(3,1fr); } }
+      .logo-opt{
+        display:flex; flex-direction:column; align-items:center; gap:5px; padding:9px 4px 7px;
+        background:#120a0d; border:1px solid var(--line); border-radius:11px; color:var(--muted);
+        font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em;
+      }
+      .logo-opt.on{ border-color:var(--gold); background:rgba(217,164,65,.1); color:var(--gold2); }
+      .logo-opt .team-badge{ width:46px; height:46px; margin-right:0; }
+
       /* ---------- arena / ranking ---------- */
       .arena-band{ position:relative; border-radius:var(--radius); overflow:hidden; border:1px solid var(--line); margin-bottom:14px; }
       .arena-band img.band{ width:100%; height:118px; object-fit:cover; display:block; }
@@ -428,6 +449,17 @@
             <p class="faint" id="home-campaign-info" style="margin-top:12px;"></p>
           </div>
           <img class="court-band" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" data-asset="court" alt="Quadra da NBA Cup vista de cima, em preto, vinho e dourado" />
+          <div class="card" style="margin-top:14px;">
+            <h3 class="section-title" style="font-size:1.3rem;">Seu time</h3>
+            <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+              <span id="home-team-badge"></span>
+              <div style="flex:1; min-width:170px;">
+                <div id="home-team-name" style="font-family:'Barlow Condensed'; font-weight:800; font-size:1.7rem; text-transform:uppercase; line-height:1;">Seu time</div>
+                <p class="faint" style="margin:5px 0 0; font-size:.88rem;">Nome e logo aparecem na tabela, no chaveamento e na tela de campeão. Pode trocar quando quiser, até no meio de uma campanha.</p>
+              </div>
+              <button class="btn" id="btn-edit-team-home" type="button">Editar nome e logo</button>
+            </div>
+          </div>
           <div class="steps">
             <div class="card step"><div class="n">1</div><h3>Monte seu time</h3><p>Cada rodada do sorteio mistura jogadores de vários times diferentes — nada de elenco de um time só. Você escolhe 1 de cada grupo de 6, até fechar os 5 titulares: 2 armadores, 2 alas e 1 pivô.</p></div>
             <div class="card step"><div class="n">2</div><h3>Acompanhe ao vivo</h3><p>Cada jogo é simulado e narrado lance a lance, quarto a quarto, com placar, relógio e box score dos seus jogadores.</p></div>
@@ -452,6 +484,10 @@
             <h2 id="draft-title">Contratação 1/5</h2>
             <span class="tag" id="draft-pot">Pote</span>
             <span class="tag wine" id="draft-team">Time</span>
+            <div class="seg" id="strength-seg" role="group" aria-label="Mostrar ou ocultar as forças dos jogadores">
+              <button type="button" data-s="show" class="on">Mostrar forças</button>
+              <button type="button" data-s="hide">Ocultar forças</button>
+            </div>
             <span style="margin-left:auto;"></span>
             <button class="btn small" id="btn-reroll" type="button">Sortear outro grupo (3)</button>
             <button class="btn small ghost btn-quit" type="button">Voltar ao início</button>
@@ -506,6 +542,7 @@
               <button class="btn primary" id="btn-play-next" type="button">▶ Jogar próxima partida</button>
               <button class="btn wine" id="btn-skip-all" type="button">⏭ Direto ao fim</button>
               <button class="btn" id="btn-ranking-hub" type="button">🏆 Ranking</button>
+              <button class="btn" id="btn-edit-team-hub" type="button">Editar time</button>
               <button class="btn ghost btn-quit" type="button">Voltar ao início</button>
             </div>
             <div style="margin-top:14px; display:flex; gap:8px; justify-content:center; align-items:center; flex-wrap:wrap;">
@@ -608,6 +645,7 @@
               <div class="stars" id="champ-stars" aria-label="Estrelas da campanha"></div>
               <div class="headline" id="champ-headline">Manchete</div>
               <p class="muted" id="champ-final-line"></p>
+              <div id="champ-team" style="margin-top:16px;"></div>
               <div id="champ-star" style="margin-top:16px;"></div>
               <div id="champ-mvp" style="margin-top:18px;"></div>
             </div>
@@ -661,6 +699,20 @@
         </section>
 
       </main>
+    </div>
+
+    <!-- TEAM EDITOR MODAL -->
+    <div id="modal-team" class="modal-veil hidden">
+      <div class="card modal" style="max-width:520px;">
+        <h2>Seu time</h2>
+        <div class="field"><label for="team-name-input">Nome do time</label><input id="team-name-input" type="text" maxlength="26" placeholder="Ex.: Lobos do Guinha" /></div>
+        <div class="field" style="margin-bottom:4px;"><label>Logo do time</label><div class="logo-grid" id="team-logo-grid"></div></div>
+        <p class="faint" style="font-size:.85rem; margin:6px 0 0;">Emblemas fictícios, inspirados em logos de basquete.</p>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px;">
+          <button class="btn ghost" id="btn-team-cancel" type="button" style="flex:1;">Cancelar</button>
+          <button class="btn primary" id="btn-team-save" type="button" style="flex:1;">Salvar</button>
+        </div>
+      </div>
     </div>
 
     <!-- QUIT MODAL -->
@@ -745,7 +797,7 @@
           (uri ? '<img src="' + uri + '" alt="Foto de ' + esc(name) + '" loading="lazy" onerror="this.remove();" />' : '') + '</span>';
       }
       function logoHTML(abbr, big) {
-        if (abbr === "YOU") return "";
+        if (abbr === "YOU") return teamBadgeHTML(big ? "lg" : "sm");
         const luri = LOGO_DATA[String(abbr).toLowerCase()];
         if (!luri) return "";
         return '<img class="tlogo' + (big ? " big" : "") + '" src="' + luri + '" alt="Escudo ' + esc(TEAMS[abbr] ? TEAMS[abbr].name : abbr) + '" loading="lazy" onerror="this.remove();" />';
@@ -849,6 +901,7 @@
       function enterApp(user) {
         $("who-name").textContent = user.displayName || user.email;
         showScreen("app");
+        renderTeamCard();
         renderTrophies();
         $("champ-badge").classList.toggle("show", getTrophies().length > 0);
         refreshHome();
@@ -946,6 +999,89 @@
         } else { btn.classList.add("hidden"); quit.classList.add("hidden"); info.textContent = ""; }
       }
 
+      /* ================= LOGOS FICTICIOS DO TIME DO USUARIO ================= */
+      /* Emblemas inventados, inspirados em logos de basquete — nenhum é de
+         time real. Tudo SVG inline, dentro deste arquivo único. */
+      function ballSVG(cx, cy, r, fill, seam) {
+        return '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + fill + '"/>' +
+          '<g stroke="' + seam + '" stroke-width="1.3" fill="none">' +
+          '<path d="M' + (cx - r) + ' ' + cy + ' H' + (cx + r) + '"/>' +
+          '<path d="M' + cx + ' ' + (cy - r) + ' V' + (cy + r) + '"/>' +
+          '<path d="M' + (cx - r * 0.66) + ' ' + (cy - r * 0.75) + ' Q ' + (cx - r * 0.1) + ' ' + cy + ' ' + (cx - r * 0.66) + ' ' + (cy + r * 0.75) + '"/>' +
+          '<path d="M' + (cx + r * 0.66) + ' ' + (cy - r * 0.75) + ' Q ' + (cx + r * 0.1) + ' ' + cy + ' ' + (cx + r * 0.66) + ' ' + (cy + r * 0.75) + '"/></g>' +
+          '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="' + seam + '" stroke-width="1.3"/>';
+      }
+      const TEAM_LOGOS = [
+        { id: "escudo", name: "Escudo", svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 5 L53 12 V29 C53 44 45 53 32 59 C19 53 11 44 11 29 V12 Z" fill="#6d0f1d" stroke="#d9a441" stroke-width="2.5"/>' + ballSVG(32, 31, 12, "#f2c96b", "#6d0f1d") + "</svg>" },
+        { id: "chamas", name: "Em Chamas", svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 3 C36 10 41 13 41 21 C41 26 38 29 34 30 C36 25 35 21 33 17 C31 22 27 24 26 29 C22 26 21 21 23 15 C18 20 15 25 16 31 C17 39 24 44 32 44 C40 44 47 38 47 29 C47 24 45 20 42 16 C43 23 41 26 39 28 C38 20 36 10 32 3 Z" fill="#e0483e"/>' + ballSVG(32, 44, 13, "#e07b2a", "#3d1408") + "</svg>" },
+        { id: "coroa", name: "Coroa Real", svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M13 27 L18 13 L27 21 L32 10 L37 21 L46 13 L51 27 L49 33 H15 Z" fill="#f2c96b" stroke="#8a6a2a" stroke-width="1.6"/><circle cx="18" cy="12" r="2.6" fill="#f2c96b"/><circle cx="32" cy="9" r="2.6" fill="#f2c96b"/><circle cx="46" cy="12" r="2.6" fill="#f2c96b"/>' + ballSVG(32, 46, 11, "#931628", "#f2c96b") + "</svg>" },
+        { id: "lobo", name: "Lobo", svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 L41 13 L52 9 L49 22 L54 31 L45 37 L43 52 L32 45 L21 52 L19 37 L10 31 L15 22 L12 9 L23 13 Z" fill="#9fb2c8" stroke="#5b6b80" stroke-width="1.6"/><path d="M23 29 L30 32 L23 35 Z" fill="#241503"/><path d="M41 29 L34 32 L41 35 Z" fill="#241503"/><path d="M28 43 L36 43 L32 48.5 Z" fill="#241503"/></svg>' },
+        { id: "raio", name: "Raio", svg: '<svg viewBox="0 0 64 64" aria-hidden="true">' + ballSVG(20, 46, 11, "#931628", "#f2c96b") + '<path d="M38 3 L17 35 H29 L24 61 L49 27 H36 Z" fill="#f2c96b" stroke="#8a6a2a" stroke-width="1.6"/></svg>' },
+        { id: "aguia", name: "Águia", svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8 L39 16 L51 11 L47 23 L55 28 L44 32 C44 41 39 48 32 52 C25 48 20 41 20 32 L9 28 L17 23 L13 11 L25 16 Z" fill="#cbb79b" stroke="#7a6748" stroke-width="1.6"/><path d="M26 34 H38 L32 45 Z" fill="#f2c96b" stroke="#8a6a2a" stroke-width="1.2"/><circle cx="25" cy="27" r="2.2" fill="#241503"/><circle cx="39" cy="27" r="2.2" fill="#241503"/></svg>' },
+        { id: "touro", name: "Touro", svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M21 20 C13 18 9 11 9 3 C15 8 21 10 26 11 Z" fill="#f2c96b"/><path d="M43 20 C51 18 55 11 55 3 C49 8 43 10 38 11 Z" fill="#f2c96b"/><path d="M20 16 H44 V38 C44 47 39 55 32 55 C25 55 20 47 20 38 Z" fill="#a03a2a" stroke="#6e2418" stroke-width="1.6"/><circle cx="26" cy="30" r="2.4" fill="#170b0f"/><circle cx="38" cy="30" r="2.4" fill="#170b0f"/><ellipse cx="32" cy="46" rx="7" ry="5" fill="#c05a44"/><circle cx="29" cy="46" r="1.6" fill="#170b0f"/><circle cx="35" cy="46" r="1.6" fill="#170b0f"/></svg>' },
+        { id: "estrela", name: "Estrela", svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><polygon points="32,9 39,24 55,24.5 42.5,34.5 46.5,50.5 32,41.5 17.5,50.5 21.5,34.5 9,24.5 25,24" fill="#f2c96b" stroke="#8a6a2a" stroke-width="1.6"/>' + ballSVG(32, 32, 8.5, "#931628", "#f2c96b") + "</svg>" },
+        { id: "caveira", name: "Caveira", svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 7 C45 7 51 16 51 27 C51 35 47 40 43 42 V51 H21 V42 C17 40 13 35 13 27 C13 16 19 7 32 7 Z" fill="#ece2cf" stroke="#8f8073" stroke-width="1.6"/><path d="M17 20 C23 14 41 14 47 20" stroke="#931628" stroke-width="1.6" fill="none"/><circle cx="24.5" cy="29" r="4.6" fill="#241016"/><circle cx="39.5" cy="29" r="4.6" fill="#241016"/><path d="M32 36 L35.5 42 H28.5 Z" fill="#241016"/><path d="M26 51 V45 M32 51 V45 M38 51 V45" stroke="#8f8073" stroke-width="1.6"/></svg>' },
+        { id: "trofeu", name: "Troféu", svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M20 22 H12 C12 32 16 36 22 37 M44 22 H52 C52 32 48 36 42 37" fill="none" stroke="#d9a441" stroke-width="3"/><path d="M19 20 H45 V31 C45 39 39 44 32 44 C25 44 19 39 19 31 Z" fill="#f2c96b" stroke="#8a6a2a" stroke-width="1.6"/><rect x="29" y="44" width="6" height="6" fill="#d9a441"/><rect x="21" y="50" width="22" height="6" rx="1.5" fill="#d9a441"/>' + ballSVG(32, 13, 7.5, "#931628", "#f2c96b") + "</svg>" },
+        { id: "aro", name: "Enterrada", svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="13" y="8" width="38" height="26" fill="rgba(246,240,228,.06)" stroke="#d9a441" stroke-width="2"/><rect x="24" y="14" width="16" height="12" fill="none" stroke="#d9a441" stroke-width="1.6"/>' + ballSVG(32, 23, 8, "#e07b2a", "#3d1408") + '<ellipse cx="32" cy="37" rx="11" ry="3.2" fill="none" stroke="#e0483e" stroke-width="2.4"/><path d="M22 38 L26 53 M28 39.5 L30 53 M36 39.5 L34 53 M42 38 L38 53 M26 53 H38" stroke="#f6f0e4" stroke-width="1.4" fill="none"/></svg>' },
+        { id: "cometa", name: "Cometa", svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M58 8 C46 12 36 20 29 30" stroke="#4d7fd6" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M60 18 C49 21 40 27 33 35" stroke="#d9a441" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M55 28 C47 30 41 34 36 39" stroke="#931628" stroke-width="4" fill="none" stroke-linecap="round"/>' + ballSVG(24, 42, 13, "#e07b2a", "#3d1408") + "</svg>" }
+      ];
+
+      /* ================= PREFERENCIAS + IDENTIDADE DO TIME (por usuario, neste aparelho) ================= */
+      const prefsKey = () => "nbacup_prefs_" + (currentUser ? currentUser.uid : "anon");
+      const teamKey = () => "nbacup_team_" + (currentUser ? currentUser.uid : "anon");
+      function getPrefs() { try { return JSON.parse(localStorage.getItem(prefsKey()) || "{}"); } catch (e) { return {}; } }
+      function hideStrengths() { return !!getPrefs().hideStrengths; }
+      function setHideStrengths(v) { const p = getPrefs(); p.hideStrengths = !!v; try { localStorage.setItem(prefsKey(), JSON.stringify(p)); } catch (e) {} }
+      function getTeamIdentity() { try { return JSON.parse(localStorage.getItem(teamKey()) || "null"); } catch (e) { return null; } }
+      function defaultTeamName() { return "Time de " + firstName(currentUser ? (currentUser.displayName || "Jogador") : "Jogador"); }
+      function teamName() { const t = getTeamIdentity(); return (t && t.name) ? t.name : defaultTeamName(); }
+      function teamLogoId() { const t = getTeamIdentity(); return (t && TEAM_LOGOS.some((l) => l.id === t.logo)) ? t.logo : TEAM_LOGOS[0].id; }
+      function teamBadgeHTML(size) {
+        const l = TEAM_LOGOS.find((x) => x.id === teamLogoId()) || TEAM_LOGOS[0];
+        return '<span class="team-badge ' + (size || "md") + '" role="img" aria-label="Logo do seu time: ' + esc(l.name) + '">' + l.svg + "</span>";
+      }
+      function renderTeamCard() {
+        const b = $("home-team-badge"), n = $("home-team-name");
+        if (b) b.innerHTML = teamBadgeHTML("lg");
+        if (n) n.textContent = teamName();
+      }
+      async function syncRankingTeamName() {
+        if (!db || !currentUser || !currentUser.email) return;
+        try { await db.collection("ranking").doc(currentUser.email).update({ time: teamName() }); } catch (e) { /* sem registro no ranking ainda — tudo bem */ }
+      }
+      function saveTeamIdentity(name, logoId) {
+        try { localStorage.setItem(teamKey(), JSON.stringify({ name: name, logo: logoId })); } catch (e) {}
+        if (CAMP) { CAMP.myTeam.name = name; saveCampaign(); }
+        renderTeamCard();
+        syncRankingTeamName();
+      }
+      /* editor de nome + logo (modal) */
+      let teamEditLogo = null;
+      function renderTeamLogoGrid() {
+        $("team-logo-grid").innerHTML = TEAM_LOGOS.map((l) =>
+          '<button type="button" class="logo-opt' + (l.id === teamEditLogo ? " on" : "") + '" data-logo="' + l.id + '"><span class="team-badge">' + l.svg + "</span>" + esc(l.name) + "</button>").join("");
+        $("team-logo-grid").querySelectorAll(".logo-opt").forEach((b) => b.addEventListener("click", () => {
+          teamEditLogo = b.getAttribute("data-logo");
+          renderTeamLogoGrid();
+        }));
+      }
+      function openTeamEditor() {
+        teamEditLogo = teamLogoId();
+        $("team-name-input").value = teamName();
+        renderTeamLogoGrid();
+        $("modal-team").classList.remove("hidden");
+      }
+      $("btn-team-cancel").addEventListener("click", () => $("modal-team").classList.add("hidden"));
+      $("btn-team-save").addEventListener("click", () => {
+        const name = $("team-name-input").value.trim() || defaultTeamName();
+        saveTeamIdentity(name, teamEditLogo || teamLogoId());
+        $("modal-team").classList.add("hidden");
+        if (CAMP && CAMP.stage !== "done" && !$("view-hub").classList.contains("hidden")) openHub();
+        toast("Time atualizado: " + name);
+      });
+      $("btn-edit-team-home").addEventListener("click", openTeamEditor);
+      $("btn-edit-team-hub").addEventListener("click", openTeamEditor);
+
       /* ================= STATE ================= */
       let CAMP = null;         // campanha ativa
       let DRAFT = null;        // draft em andamento
@@ -1009,18 +1145,23 @@
         $("draft-done").classList.toggle("hidden", !done);
         $("draft-hint").textContent = done
           ? "Seu quinteto está pronto. Bora pra NBA Cup!"
-          : "Grupo misto: cada jogador é de um time diferente. Escolha 1 para a vaga aberta — 2 armadores (G), 2 alas (F) e 1 pivô (C).";
-        /* player list */
+          : "Grupo misto: cada jogador é de um time diferente. Escolha 1 para a vaga aberta — 2 armadores (G), 2 alas (F) e 1 pivô (C)." +
+            (hideStrengths() ? " Forças ocultas: sem nota e sem médias — confie no seu conhecimento." : "");
+        /* player list — com forças ocultas, nada de nota nem médias:
+           só foto, nome, posição e time (a escolha é pelo conhecimento) */
+        const hide = hideStrengths();
+        $("strength-seg").querySelectorAll("button").forEach((b) =>
+          b.classList.toggle("on", (b.getAttribute("data-s") === "hide") === hide));
         const list = done ? DRAFT.picks : DRAFT.pool;
         $("plist-title").textContent = done ? "Seu quinteto" : "Escolha 1 jogador";
         $("plist").innerHTML = list.map((p) => {
           return '<button type="button" class="prow" data-name="' + esc(p.name) + '" ' + (done ? "disabled" : "") + '>' +
             faceHTML(p.name, "md") +
             '<span class="pinfo"><span class="pname">' + esc(p.name) + '</span><br /><span class="pmeta">' +
-            esc(p.team) + " · " + fmt1(p.pts) + " pts · " + fmt1(p.reb) + " reb · " + fmt1(p.ast) + " ast · " + fmt1(p.tpm) + " bolas de 3" +
+            (hide ? esc(p.team) : esc(p.team) + " · " + fmt1(p.pts) + " pts · " + fmt1(p.reb) + " reb · " + fmt1(p.ast) + " ast · " + fmt1(p.tpm) + " bolas de 3") +
             '</span></span>' +
             '<span class="poschip">' + p.pos + '</span>' +
-            '<span class="rating">' + p.rating + '<small>NOTA</small></span></button>';
+            (hide ? "" : '<span class="rating">' + p.rating + '<small>NOTA</small></span>') + '</button>';
         }).join("");
         if (!done) $("plist").querySelectorAll(".prow").forEach((b) => b.addEventListener("click", () => {
           const p = DRAFT.pool.find((q) => q.name === b.getAttribute("data-name"));
@@ -1040,7 +1181,7 @@
             '<text x="' + c.x + '" y="' + (c.y + 32) + '" text-anchor="middle" class="slot-pos">' + esc(p ? sub : pos) + '</text></g>';
         }).join("");
         const avg = n ? DRAFT.picks.reduce((s, p) => s + p.rating, 0) / n : null;
-        $("court-avg").textContent = avg ? avg.toFixed(1).replace(".", ",") : "—";
+        $("court-avg").textContent = hideStrengths() ? "—" : (avg ? avg.toFixed(1).replace(".", ",") : "—");
         $("court-left").textContent = 5 - n;
       }
       function pickPlayer(p) {
@@ -1048,6 +1189,11 @@
         DRAFT.picks.push({ name: p.name, abbr: p.abbr, pos: p.pos, rating: p.rating, pts: p.pts, reb: p.reb, ast: p.ast, tpm: p.tpm, min: p.min, form: 0 });
         if (DRAFT.picks.length >= 5) renderDraft(); else genDraftPool();
       }
+      /* mostrar/ocultar forças no draft — preferência salva por usuário */
+      $("strength-seg").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+        setHideStrengths(b.getAttribute("data-s") === "hide");
+        if (DRAFT) renderDraft();
+      }));
       $("btn-reroll").addEventListener("click", () => {
         if (!DRAFT || DRAFT.rerolls <= 0 || DRAFT.picks.length >= 5) return;
         DRAFT.rerolls--; genDraftPool();
@@ -1065,7 +1211,7 @@
         openHub();
       });
       /* ================= CAMPAIGN ================= */
-      function userTeamName() { return "Time de " + firstName(currentUser ? (currentUser.displayName || "Jogador") : "Jogador"); }
+      function userTeamName() { return teamName(); }
       function createCampaign(picks) {
         const mine = { abbr: "YOU", name: userTeamName(), city: "Sua casa", isUser: true, players: picks.map((p) => ({ ...p })), avgTop5: picks.reduce((s, p) => s + p.rating, 0) / 5 };
         const others = shuffle(TEAM_ABBRS).slice(0, 29);
@@ -1125,7 +1271,7 @@
           rows.map((r, i) => {
             const t = teamByAbbr(r.abbr);
             return '<tr class="' + (r.abbr === "YOU" ? "me" : "") + (highlightCut && i === 0 ? " cut" : "") + '"><td>' + (i + 1) + '</td><td>' +
-              (r.abbr === "YOU" ? "<b>" + esc(t.name) + "</b>" : logoHTML(r.abbr) + esc(t.name)) +
+              (r.abbr === "YOU" ? logoHTML("YOU") + "<b>" + esc(t.name) + "</b>" : logoHTML(r.abbr) + esc(t.name)) +
               '</td><td class="num">' + r.w + '</td><td class="num">' + r.l + '</td><td class="num">' + (r.diff > 0 ? "+" : "") + r.diff + "</td></tr>";
           }).join("") + "</tbody></table>";
       }
@@ -1404,9 +1550,11 @@
         $("hub-stage").textContent = match.label;
         $("hub-title").textContent = CAMP.stage === "group" ? CAMP.groups[CAMP.myGroup].name : "Mata-mata";
         const star = CAMP.myTeam.players.slice().sort((a, b) => b.rating - a.rating)[0];
-        $("hub-me-face").innerHTML = faceHTML(star.name, "lg");
+        $("hub-me-face").innerHTML = teamBadgeHTML("lg");
         $("hub-me").textContent = CAMP.myTeam.name;
-        $("hub-me-avg").textContent = "Média " + teamStrength(CAMP.myTeam).toFixed(1).replace(".", ",") + " · ★ " + star.name;
+        $("hub-me-avg").textContent = hideStrengths()
+          ? "★ " + star.name
+          : "Média " + teamStrength(CAMP.myTeam).toFixed(1).replace(".", ",") + " · ★ " + star.name;
         $("hub-band-logo").innerHTML = logoHTML(match.oppAbbr, true);
         $("hub-opp-logo").innerHTML = logoHTML(match.oppAbbr, true);
         $("hub-opp").textContent = opp.name;
@@ -1590,6 +1738,8 @@
           $("champ-stars").innerHTML = "★★★".split("").map((s, i) => '<span class="' + (i < stars ? "" : "off") + '">★</span>').join("");
           $("champ-headline").textContent = "“" + CAMP.championHeadline + "”";
           $("champ-final-line").textContent = "Final: " + CAMP.myTeam.name + " " + finalGame.sf + " × " + finalGame.sa + " " + finalGame.oppName + " — no " + NEUTRAL_FINAL.arena + ", " + NEUTRAL_FINAL.city + " (quadra neutra).";
+          $("champ-team").innerHTML = teamBadgeHTML("xl") +
+            '<div style="font-family:\'Barlow Condensed\'; font-weight:800; font-size:clamp(1.7rem,6vw,2.6rem); text-transform:uppercase; line-height:1; margin-top:10px;">' + esc(CAMP.myTeam.name) + "</div>";
           const starBox = $("champ-star");
           if (CAMP.lastStats) {
             const mine = Object.values(CAMP.lastStats).filter((s) => s.abbr === "YOU");
@@ -1695,6 +1845,7 @@
             });
           });
         } catch (e) { /* ranking fora do ar não pode travar o jogo */ }
+        syncRankingTeamName();
       }
       function openRanking() { showView("ranking"); loadRanking(); }
       async function loadRanking() {
@@ -1709,7 +1860,9 @@
             snap.docs.map((doc) => {
               const d = doc.data(); i++;
               const me = !!(currentUser && doc.id === currentUser.email);
-              return '<tr class="' + (me ? "me" : "") + '"><td class="pos">' + i + "</td><td>" + (me ? "<b>" : "") + esc(d.nome || "Jogador") + (me ? "</b> (você)" : "") + '</td><td class="num"><b>' + (d.titulos || 0) + '</b></td><td class="num">' + (d.vices || 0) + "</td></tr>";
+              return '<tr class="' + (me ? "me" : "") + '"><td class="pos">' + i + "</td><td>" + (me ? "<b>" : "") + esc(d.nome || "Jogador") + (me ? "</b> (você)" : "") +
+                (d.time ? '<br /><span class="faint" style="font-size:.82rem;">' + esc(d.time) + "</span>" : "") +
+                '</td><td class="num"><b>' + (d.titulos || 0) + '</b></td><td class="num">' + (d.vices || 0) + "</td></tr>";
             }).join("") + "</tbody></table>";
         } catch (e) {
           box.innerHTML = '<p class="muted" style="margin:0;">Ranking indisponível no momento. Tente de novo mais tarde.</p>';

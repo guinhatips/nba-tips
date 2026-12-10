@@ -440,6 +440,14 @@
             <span class="tag wine">NBA Cup · Draft + Simulação</span>
             <h1>Monte o quinteto.<br /><em>Levante a taça.</em></h1>
             <p>30 times, 6 grupos de 5, 4 jogos de grupo e mata-mata em jogo único. Vença os 7 jogos e feche a campanha perfeita: <b class="gold">7-0</b>.</p>
+            <div style="margin-top:20px; display:flex; flex-direction:column; align-items:center; gap:8px;">
+              <span style="font-size:.92rem; font-weight:700; color:var(--text);">Forças dos jogadores no draft</span>
+              <div class="seg" id="strength-seg" role="group" aria-label="Mostrar ou ocultar as forças dos jogadores">
+                <button type="button" data-s="show" class="on">Mostrar forças</button>
+                <button type="button" data-s="hide">Ocultar forças</button>
+              </div>
+              <span class="faint" style="font-size:.82rem;">Escolha agora, antes de começar: ocultando, os cards do draft mostram só foto, nome, posição e time. Você escolhe toda vez que entrar — a preferência não fica salva.</span>
+            </div>
             <div class="cta">
               <button class="btn primary" id="btn-start-draft" type="button">Rolar o sorteio</button>
               <button class="btn hidden" id="btn-continue" type="button">Continuar campanha</button>
@@ -484,10 +492,6 @@
             <h2 id="draft-title">Contratação 1/5</h2>
             <span class="tag" id="draft-pot">Pote</span>
             <span class="tag wine" id="draft-team">Time</span>
-            <div class="seg" id="strength-seg" role="group" aria-label="Mostrar ou ocultar as forças dos jogadores">
-              <button type="button" data-s="show" class="on">Mostrar forças</button>
-              <button type="button" data-s="hide">Ocultar forças</button>
-            </div>
             <span style="margin-left:auto;"></span>
             <button class="btn small" id="btn-reroll" type="button">Sortear outro grupo (3)</button>
             <button class="btn small ghost btn-quit" type="button">Voltar ao início</button>
@@ -902,6 +906,7 @@
       }
       function enterApp(user) {
         $("who-name").textContent = user.displayName || user.email;
+        setHideStrengths(false); /* toda entrada começa em "Mostrar forças" — o jogador escolhe de novo na tela inicial */
         showScreen("app");
         renderTeamCard();
         renderTrophies();
@@ -992,6 +997,7 @@
             "<li><span style='display:flex; align-items:center; gap:10px;'><img class='trophy-thumb' src='" + TROPHY_DATA + "' alt='Troféu da NBA Cup' />Campeão da NBA Cup</span><span class='faint'>" + esc(t.date) + " · " + esc(t.record) + "</span></li>").join("") + "</ul>";
       }
       function refreshHome() {
+        syncStrengthSeg();
         const saved = loadCampaign();
         const btn = $("btn-continue"), info = $("home-campaign-info"), quit = $("btn-quit-home");
         if (saved && saved.stage !== "done") {
@@ -1032,8 +1038,24 @@
       const prefsKey = () => "nbacup_prefs_" + (currentUser ? currentUser.uid : "anon");
       const teamKey = () => "nbacup_team_" + (currentUser ? currentUser.uid : "anon");
       function getPrefs() { try { return JSON.parse(localStorage.getItem(prefsKey()) || "{}"); } catch (e) { return {}; } }
-      function hideStrengths() { return !!getPrefs().hideStrengths; }
-      function setHideStrengths(v) { const p = getPrefs(); p.hideStrengths = !!v; try { localStorage.setItem(prefsKey(), JSON.stringify(p)); } catch (e) {} }
+      /* Mostrar/ocultar forças: escolha feita na tela inicial, só vale para
+         esta entrada no jogo — NÃO fica salva. A cada entrada (recarregar a
+         página ou entrar de novo) volta para "Mostrar forças" e o jogador
+         escolhe de novo. Qualquer preferência antiga salva é apagada. */
+      let hideStrengthsPref = false;
+      function hideStrengths() { return hideStrengthsPref; }
+      function setHideStrengths(v) {
+        hideStrengthsPref = !!v;
+        try { localStorage.removeItem(prefsKey()); } catch (e) {}
+        syncStrengthSeg();
+      }
+      function syncStrengthSeg() {
+        const seg = $("strength-seg");
+        if (!seg) return;
+        const hide = hideStrengths();
+        seg.querySelectorAll("button").forEach((b) =>
+          b.classList.toggle("on", (b.getAttribute("data-s") === "hide") === hide));
+      }
       function getTeamIdentity() { try { return JSON.parse(localStorage.getItem(teamKey()) || "null"); } catch (e) { return null; } }
       function defaultTeamName() { return "Time de " + firstName(currentUser ? (currentUser.displayName || "Jogador") : "Jogador"); }
       function teamName() { const t = getTeamIdentity(); return (t && t.name) ? t.name : defaultTeamName(); }
@@ -1152,8 +1174,7 @@
         /* player list — com forças ocultas, nada de nota nem médias:
            só foto, nome, posição e time (a escolha é pelo conhecimento) */
         const hide = hideStrengths();
-        $("strength-seg").querySelectorAll("button").forEach((b) =>
-          b.classList.toggle("on", (b.getAttribute("data-s") === "hide") === hide));
+        syncStrengthSeg();
         const list = done ? DRAFT.picks : DRAFT.pool;
         $("plist-title").textContent = done ? "Seu quinteto" : "Escolha 1 jogador";
         $("plist").innerHTML = list.map((p) => {
@@ -1191,7 +1212,8 @@
         DRAFT.picks.push({ name: p.name, abbr: p.abbr, pos: p.pos, rating: p.rating, pts: p.pts, reb: p.reb, ast: p.ast, tpm: p.tpm, min: p.min, form: 0 });
         if (DRAFT.picks.length >= 5) renderDraft(); else genDraftPool();
       }
-      /* mostrar/ocultar forças no draft — preferência salva por usuário */
+      /* mostrar/ocultar forças — escolha na tela inicial, sem salvar:
+         vale só para esta entrada no jogo */
       $("strength-seg").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
         setHideStrengths(b.getAttribute("data-s") === "hide");
         if (DRAFT) renderDraft();

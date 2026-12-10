@@ -430,6 +430,19 @@
       @media (prefers-reduced-motion: reduce){
         .cup-photo, .gp-row, .group-photo::after{ animation:none !important; }
       }
+
+      /* ---------- online (salas com codigo) ---------- */
+      .room-code{ font-family:"Barlow Condensed"; font-weight:800; font-size:2.6rem; letter-spacing:.18em; color:var(--gold2); line-height:1.05; }
+      .member-row{ display:flex; align-items:center; gap:12px; padding:10px 0; border-top:1px dashed var(--line); flex-wrap:wrap; }
+      .member-row:first-of-type{ border-top:none; }
+      .member-row .minfo{ flex:1; min-width:150px; }
+      .member-row .mname{ font-weight:700; }
+      .member-row .mteam{ color:var(--muted); font-size:.9rem; }
+      .badge{ display:inline-block; font-size:.7rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; padding:2px 8px; border-radius:99px; border:1px solid var(--line2); color:var(--muted); vertical-align:middle; }
+      .badge.gold{ border-color:var(--gold-dim); color:var(--gold2); background:rgba(217,164,65,.08); }
+      .badge.green{ border-color:#2c6e3e; color:#8fe0a2; background:rgba(63,174,90,.1); }
+      .badge.wine{ border-color:#b03047; color:#ffb3bc; background:rgba(147,22,40,.25); }
+      .code-input{ text-transform:uppercase; letter-spacing:.3em; font-family:"Barlow Condensed"; font-weight:700; font-size:1.35rem !important; text-align:center; }
     </style>
   </head>
   <body>
@@ -560,6 +573,16 @@
               </div>
               <button class="btn" id="btn-edit-team-home" type="button">Editar nome e logo</button>
             </div>
+          </div>
+          <div class="card" style="margin-top:14px;">
+            <h3 class="section-title" style="font-size:1.3rem;">Jogar online com amigos</h3>
+            <p class="muted" style="margin:0 0 12px;">Crie uma <b class="gold">sala reservada com código</b> e jogue a NBA Cup com a galera: até <b class="gold">30 jogadores</b> por sala, todos no mesmo torneio. Quem cria a sala é o líder e aceita quem pede para entrar. Todo mundo precisa de conta com e-mail confirmado — a mesma validação que você já fez aqui.</p>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button class="btn primary" id="btn-online-create" type="button">Criar sala</button>
+              <button class="btn" id="btn-online-join-open" type="button">Entrar com código</button>
+              <button class="btn ghost hidden" id="btn-online-mine" type="button">Minha sala</button>
+            </div>
+            <p class="faint hidden" id="home-online-info" style="margin:10px 0 0; font-size:.88rem;"></p>
           </div>
           <div class="steps">
             <div class="card step"><div class="n">1</div><h3>Monte seu time</h3><p>Cada rodada do sorteio mistura jogadores de vários times diferentes — nada de elenco de um time só. Você escolhe 1 de cada grupo de 10, em ordem embaralhada — a posição na lista não entrega a força de ninguém — até fechar os 5 titulares (2 armadores, 2 alas e 1 pivô, cada um só na própria posição) e, na Contratação do técnico — a 6ª escolha do draft — escolhe 1 entre 6 técnicos reais. A nota do técnico soma bônus de força ao time: quanto maior, melhor.</p></div>
@@ -809,6 +832,64 @@
           </div>
         </section>
 
+        <!-- ONLINE -->
+        <section id="view-online" class="hidden">
+          <div class="draft-head">
+            <h2 id="online-title">Jogar online</h2>
+            <span class="tag wine" id="online-state">Sala reservada</span>
+            <span style="margin-left:auto;"></span>
+            <button class="btn small ghost" id="btn-online-back" type="button">Voltar</button>
+          </div>
+
+          <div class="card hidden" id="online-join">
+            <h3 class="section-title" style="font-size:1.3rem;">Entrar numa sala</h3>
+            <p class="muted" style="margin:0 0 12px;">Digite o código de 6 caracteres que o líder da sala te passou. Seu pedido fica pendente até o líder aceitar — sem conta confirmada, ninguém entra.</p>
+            <div class="field"><label for="join-code">Código da sala</label><input id="join-code" class="code-input" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="ABC123" /></div>
+            <button class="btn primary" id="btn-join-room" type="button" style="width:100%;">Pedir para entrar</button>
+            <p id="join-msg" class="auth-msg"></p>
+          </div>
+
+          <div id="online-room" class="hidden">
+            <div class="card" style="text-align:center;">
+              <span class="tag">Código da sala</span>
+              <div class="room-code" id="room-code-label">------</div>
+              <p class="faint" style="margin:6px 0 12px; font-size:.9rem;">Passe esse código pros amigos entrarem. Até 30 jogadores por sala — com muita gente, a espera entre uma fase e outra do torneio fica maior.</p>
+              <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+                <button class="btn" id="btn-copy-code" type="button">Copiar código</button>
+                <button class="btn wine hidden" id="btn-leave-room" type="button">Sair da sala</button>
+              </div>
+              <p id="room-msg" class="auth-msg"></p>
+            </div>
+            <div class="card hidden" id="room-waiting" style="margin-top:14px;">
+              <h3 class="section-title" style="font-size:1.3rem;">Aguardando o líder</h3>
+              <p class="muted" style="margin:0;">Seu pedido está com o líder da sala. Assim que ele aceitar, você monta seu time aqui. Pode deixar esta tela aberta — ela atualiza sozinha quando ele responder.</p>
+            </div>
+            <div class="card hidden" id="room-rejected" style="margin-top:14px;">
+              <h3 class="section-title" style="font-size:1.3rem;">Pedido recusado</h3>
+              <p class="muted" style="margin:0;">O líder não aceitou seu pedido nesta sala. Confira o código com quem te convidou ou peça para entrar de novo saindo e voltando à sala.</p>
+            </div>
+            <div class="card hidden" id="room-pending-card" style="margin-top:14px;">
+              <h3 class="section-title" style="font-size:1.3rem;">Pedidos para entrar</h3>
+              <div id="room-pending"></div>
+            </div>
+            <div class="card" style="margin-top:14px;">
+              <h3 class="section-title" style="font-size:1.3rem;">Jogadores da sala <span class="faint" id="room-count"></span></h3>
+              <div id="room-members"></div>
+            </div>
+            <div class="card hidden" id="room-actions" style="margin-top:14px;">
+              <h3 class="section-title" style="font-size:1.3rem;" id="room-actions-title">Seu time na sala</h3>
+              <p class="muted" id="room-actions-text" style="margin:0 0 12px;"></p>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button class="btn primary hidden" id="btn-room-draft" type="button">Montar meu time</button>
+                <button class="btn primary hidden" id="btn-room-start" type="button">Iniciar o torneio</button>
+                <button class="btn primary hidden" id="btn-room-play" type="button">Jogar meu torneio</button>
+                <button class="btn hidden" id="btn-room-hub" type="button">Continuar meu torneio</button>
+              </div>
+              <p class="faint" id="room-actions-note" style="margin:10px 0 0; font-size:.88rem;"></p>
+            </div>
+          </div>
+        </section>
+
       </main>
     </div>
 
@@ -917,6 +998,11 @@
       function coachBonusText(rating) { return (Math.max(0, (rating || 0) - 70) * 0.10).toFixed(1).replace(".", ","); }
       function logoHTML(abbr, big) {
         if (abbr === "YOU") return teamBadgeHTML(big ? "lg" : "sm");
+        if (typeof CAMP !== "undefined" && CAMP && CAMP.onlineTeams && CAMP.onlineTeams[abbr]) {
+          const ot = CAMP.onlineTeams[abbr];
+          const ol = TEAM_LOGOS.find((x) => x.id === ot.logoId) || TEAM_LOGOS[0];
+          return '<span class="team-badge ' + (big ? "lg" : "sm") + '" role="img" aria-label="Logo do time ' + esc(ot.name) + '">' + ol.svg + "</span>";
+        }
         const luri = LOGO_DATA[String(abbr).toLowerCase()];
         if (!luri) return "";
         return '<img class="tlogo' + (big ? " big" : "") + '" src="' + luri + '" alt="Escudo ' + esc(TEAMS[abbr] ? TEAMS[abbr].name : abbr) + '" loading="lazy" onerror="this.remove();" />';
@@ -1023,7 +1109,7 @@
         window.scrollTo(0, 0);
       }
       function showView(name) {
-        ["home", "draft", "hub", "game", "post", "end", "ranking"].forEach((v) => $("view-" + v).classList.toggle("hidden", v !== name));
+        ["home", "draft", "hub", "game", "post", "end", "ranking", "online"].forEach((v) => $("view-" + v).classList.toggle("hidden", v !== name));
         window.scrollTo(0, 0);
       }
       try {
@@ -1051,6 +1137,7 @@
         renderTrophies();
         $("champ-badge").classList.toggle("show", getTrophies().length > 0);
         refreshHome();
+        refreshOnlineHome();
         showView("home");
       }
       /* tabs */
@@ -1109,7 +1196,7 @@
         try { await currentUser.sendEmailVerification(); setVerifyMsg("E-mail reenviado para " + currentUser.email + ". Confira também a caixa de spam.", true); }
         catch (e) { setVerifyMsg(authErrorMsg(e)); }
       });
-      const doLogout = () => { stopPlayback(); if (auth) auth.signOut(); };
+      const doLogout = () => { stopPlayback(); leaveRoomListener(); if (auth) auth.signOut(); };
       $("btn-logout").addEventListener("click", doLogout);
       $("btn-verify-logout").addEventListener("click", doLogout);
       /* ================= STORAGE (neste aparelho, por usuário) ================= */
@@ -1437,13 +1524,14 @@
         DRAFT.rerolls--;
         if (DRAFT.picks.length >= 5) genCoachPool(); else genDraftPool();
       });
-      $("btn-start-draft").addEventListener("click", () => { CAMP = null; clearCampaignSave(); startDraft(); });
+      $("btn-start-draft").addEventListener("click", () => { ONLINE_DRAFT = false; CAMP = null; clearCampaignSave(); startDraft(); });
       $("btn-continue").addEventListener("click", () => {
         const saved = loadCampaign();
         if (saved) { CAMP = saved; openHub(); } else toast("Nenhuma campanha salva encontrada.");
       });
       $("btn-start-cup").addEventListener("click", () => {
         if (!DRAFT || DRAFT.picks.length < 5 || !DRAFT.coach) return;
+        if (ONLINE_DRAFT) { finishOnlineDraft(); return; }
         CAMP = createCampaign(DRAFT.picks, DRAFT.coach);
         DRAFT = null;
         saveCampaign();
@@ -1475,6 +1563,7 @@
         };
       }
       function teamByAbbr(abbr) {
+        if (CAMP && CAMP.onlineTeams && CAMP.onlineTeams[abbr]) return CAMP.onlineTeams[abbr];
         if (abbr === "YOU") return CAMP.myTeam;
         const t = TEAMS[abbr];
         const co = COACHES[abbr];
@@ -1487,13 +1576,14 @@
           wins: CAMP.wins, losses: CAMP.losses, tourStats: CAMP.tourStats, userGames: CAMP.userGames,
           bracket: CAMP.bracket, champion: CAMP.champion, perfect: CAMP.perfect, startedAt: CAMP.startedAt,
           trophyAwarded: !!CAMP.trophyAwarded, rankingRecorded: !!CAMP.rankingRecorded, endReason: CAMP.endReason || null,
-          coach: CAMP.myTeam.coach || null
+          coach: CAMP.myTeam.coach || null,
+          onlineRoom: CAMP.onlineRoom || null, onlineTeams: CAMP.onlineTeams || null
         };
       }
       function deserializeCampaign(d) {
         if (!d || !d.picks) return null;
         const mine = { abbr: "YOU", name: userTeamName(), city: "Sua casa", isUser: true, players: d.picks, avgTop5: d.picks.reduce((s, p) => s + p.rating, 0) / 5, coach: d.coach || null, coachRating: d.coach ? d.coach.rating : null };
-        return { myTeam: mine, groups: d.groups, myGroup: d.myGroup, stage: d.stage, groupRound: d.groupRound, wins: d.wins, losses: d.losses, tourStats: d.tourStats || {}, userGames: d.userGames || [], bracket: d.bracket || null, champion: d.champion || null, perfect: d.perfect !== false, startedAt: d.startedAt || Date.now(), trophyAwarded: !!d.trophyAwarded, rankingRecorded: !!d.rankingRecorded, endReason: d.endReason || null, lastStats: null };
+        return { myTeam: mine, groups: d.groups, myGroup: d.myGroup, stage: d.stage, groupRound: d.groupRound, wins: d.wins, losses: d.losses, tourStats: d.tourStats || {}, userGames: d.userGames || [], bracket: d.bracket || null, champion: d.champion || null, perfect: d.perfect !== false, startedAt: d.startedAt || Date.now(), trophyAwarded: !!d.trophyAwarded, rankingRecorded: !!d.rankingRecorded, endReason: d.endReason || null, onlineRoom: d.onlineRoom || null, onlineTeams: d.onlineTeams || null, lastStats: null };
       }
       /* ---- standings ---- */
       function groupStandings(g) {
@@ -1773,6 +1863,7 @@
           else { CAMP.champion = match.oppAbbr; CAMP.endReason = "final"; recordRankingResult("vice"); }
         }
         saveCampaign();
+        publishRoomProgress();
         return { won, formChanges };
       }
       function awardTrophy() {
@@ -2124,9 +2215,14 @@
       $("btn-rematch").addEventListener("click", () => {
         const picks = CAMP.myTeam.players.map((p) => ({ ...p, form: 0 }));
         const coach = CAMP.myTeam.coach || null;
-        CAMP = createCampaign(picks, coach); saveCampaign(); openHub();
+        const roomCode = CAMP.onlineRoom || null, roomTeams = CAMP.onlineTeams || null;
+        CAMP = createCampaign(picks, coach);
+        if (roomCode) { CAMP.onlineRoom = roomCode; CAMP.onlineTeams = roomTeams; }
+        saveCampaign();
+        if (roomCode) publishRoomProgress();
+        openHub();
       });
-      $("btn-new-draft").addEventListener("click", () => { CAMP = null; clearCampaignSave(); startDraft(); });
+      $("btn-new-draft").addEventListener("click", () => { ONLINE_DRAFT = false; CAMP = null; clearCampaignSave(); startDraft(); });
       $("btn-end-home").addEventListener("click", () => { refreshHome(); showView("home"); });
 
       /* ================= RANKING (Firestore — compartilhado, por e-mail) ================= */
@@ -2207,6 +2303,7 @@
       $("btn-quit-confirm").addEventListener("click", () => {
         $("modal-quit").classList.add("hidden");
         stopPlayback();
+        ONLINE_DRAFT = false;
         CAMP = null;
         DRAFT = null;
         clearCampaignSave();
@@ -2229,6 +2326,364 @@
           processUserGame(res, m);
         }
         if (CAMP) showEnd();
+      });
+
+      /* ================= ONLINE — SALAS COM CODIGO (Firestore) ================= */
+      /* Colecao salas/{CODIGO} (6 caracteres): codigo, lider (e-mail),
+         estado (aguardando/jogando/finalizada), criadoEm, membros[].
+         Membro: email, nome, time, logo, status
+         (pendente/aceito/recusado/saiu), entrouEm, pronto,
+         timeData {picks, coach}, progresso {v, d, etapa, fim, campeao, vice}.
+         Sem login confirmado nao ha sala: esta tela so existe dentro do
+         app, depois da validacao de e-mail que ja existia.
+         Regras da colecao no console do Firestore (publicar uma vez):
+         so membros leem a propria sala, so o lider aceita/recusa e
+         inicia o torneio, cada jogador so escreve o proprio progresso. */
+      let ROOM = null;           // dados da sala aberta
+      let ROOM_CODE = null;      // codigo da sala aberta
+      let roomUnsub = null;      // listener em tempo real da sala
+      let ONLINE_DRAFT = false;  // o draft em andamento e para a sala
+      let ROOM_MY_TEAM = null;   // {picks, coach} do meu time na sala
+
+      const myRoomsKey = () => "nbacup_salas_" + (currentUser ? currentUser.uid : "anon");
+      function myRoomCodes() { try { return JSON.parse(localStorage.getItem(myRoomsKey()) || "[]"); } catch (e) { return []; } }
+      function rememberRoom(code) { const a = myRoomCodes().filter((c) => c !== code); a.unshift(code); try { localStorage.setItem(myRoomsKey(), JSON.stringify(a.slice(0, 5))); } catch (e) {} }
+      function forgetRoom(code) { try { localStorage.setItem(myRoomsKey(), JSON.stringify(myRoomCodes().filter((c) => c !== code))); } catch (e) {} }
+      function refreshOnlineHome() {
+        const btn = $("btn-online-mine"), info = $("home-online-info");
+        if (!btn || !info) return;
+        const codes = myRoomCodes();
+        if (codes.length) {
+          btn.classList.remove("hidden");
+          btn.textContent = "Voltar à sala " + codes[0];
+          info.classList.remove("hidden");
+          info.textContent = "Você faz parte da sala " + codes[0] + ". Toque em \"Voltar à sala\" para ver os jogadores, montar seu time e acompanhar o torneio da galera.";
+        } else {
+          btn.classList.add("hidden");
+          info.classList.add("hidden");
+          info.textContent = "";
+        }
+      }
+      function genRoomCode() {
+        const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+        let code = "";
+        for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+        return code;
+      }
+      function roomDoc(code) { return db.collection("salas").doc(code); }
+      function myMember() { return (ROOM && currentUser) ? ((ROOM.membros || []).find((m) => m.email === currentUser.email) || null) : null; }
+      function isLeader() { return !!(ROOM && currentUser && ROOM.lider === currentUser.email); }
+      function memberEntry(status) {
+        return { email: currentUser.email, nome: currentUser.displayName || currentUser.email.split("@")[0], time: teamName(), logo: teamLogoId(), status: status, entrouEm: Date.now(), pronto: false, timeData: null, progresso: null };
+      }
+      function setRoomMsg(msg, ok) { const el = $("room-msg"); if (el) { el.textContent = msg || ""; el.className = "auth-msg " + (ok ? "ok" : "err"); } }
+      function setJoinMsg(msg, ok) { const el = $("join-msg"); if (el) { el.textContent = msg || ""; el.className = "auth-msg " + (ok ? "ok" : "err"); } }
+      function roomError(e) {
+        if (e && e.code === "permission-denied") return "O servidor recusou o acesso à sala. As regras da coleção \"salas\" ainda precisam ser publicadas no console do Firebase — avise o Guinha.";
+        if (e && e.code === "unavailable") return "Sem conexão com o servidor das salas. Confira sua internet e tente de novo.";
+        return "Algo deu errado com a sala (" + ((e && e.code) || "erro") + "). Tente de novo.";
+      }
+      async function roomTransact(fn) {
+        if (!db || !ROOM_CODE) return;
+        await db.runTransaction(async (tx) => {
+          const ref = roomDoc(ROOM_CODE);
+          const snap = await tx.get(ref);
+          if (!snap.exists) return;
+          const patch = fn(snap.data());
+          if (patch) tx.update(ref, patch);
+        });
+      }
+      function leaveRoomListener() { if (roomUnsub) { try { roomUnsub(); } catch (e) {} roomUnsub = null; } }
+      function enterRoom(code) {
+        if (!db) { toast("As salas online não carregaram. Verifique sua internet e recarregue a página."); return; }
+        leaveRoomListener();
+        ROOM_CODE = code; ROOM = null; ROOM_MY_TEAM = null;
+        $("online-join").classList.add("hidden");
+        $("online-room").classList.remove("hidden");
+        showView("online");
+        roomUnsub = roomDoc(code).onSnapshot((snap) => {
+          if (!snap.exists) { ROOM = null; $("room-code-label").textContent = code; setRoomMsg("Esta sala não existe mais."); return; }
+          ROOM = snap.data();
+          const me = myMember();
+          if (me && me.timeData) ROOM_MY_TEAM = me.timeData;
+          renderRoom();
+        }, (e) => { setRoomMsg(roomError(e)); });
+      }
+      async function createRoom() {
+        if (!db) { toast("As salas online não carregaram. Verifique sua internet e recarregue a página."); return; }
+        const btn = $("btn-online-create"); btn.disabled = true;
+        try {
+          let code = genRoomCode(), tries = 0;
+          while (tries++ < 5) { const s = await roomDoc(code).get(); if (!s.exists) break; code = genRoomCode(); }
+          await roomDoc(code).set({ codigo: code, lider: currentUser.email, estado: "aguardando", criadoEm: Date.now(), membros: [memberEntry("aceito")] });
+          rememberRoom(code);
+          refreshOnlineHome();
+          enterRoom(code);
+          toast("Sala criada! Você é o líder — código " + code + ".");
+        } catch (e) { toast(roomError(e)); }
+        btn.disabled = false;
+      }
+      async function joinRoom(rawCode) {
+        const code = String(rawCode || "").trim().toUpperCase();
+        if (!db) { setJoinMsg("As salas online não carregaram. Verifique sua internet e recarregue a página."); return; }
+        if (code.length !== 6) { setJoinMsg("O código tem 6 caracteres — confira e tente de novo."); return; }
+        const btn = $("btn-join-room"); btn.disabled = true; setJoinMsg("Procurando a sala…", true);
+        try {
+          const snap = await roomDoc(code).get();
+          if (!snap.exists) { setJoinMsg("Sala não encontrada. Confira o código com quem te convidou."); btn.disabled = false; return; }
+          const data = snap.data();
+          const existing = (data.membros || []).find((m) => m.email === currentUser.email);
+          if (existing && existing.status !== "saiu" && existing.status !== "recusado") {
+            rememberRoom(code); refreshOnlineHome(); setJoinMsg(""); enterRoom(code); btn.disabled = false; return;
+          }
+          if (data.estado !== "aguardando") { setJoinMsg("O torneio desta sala já começou — não dá mais para entrar. Peça uma sala nova pro líder."); btn.disabled = false; return; }
+          const ativos = (data.membros || []).filter((m) => m.status === "pendente" || m.status === "aceito").length;
+          if (ativos >= 30) { setJoinMsg("Esta sala já está cheia (30 jogadores)."); btn.disabled = false; return; }
+          const entry = memberEntry("pendente");
+          await db.runTransaction(async (tx) => {
+            const s2 = await tx.get(roomDoc(code));
+            const membros = (s2.data().membros || []).filter((m) => m.email !== currentUser.email);
+            membros.push(entry);
+            tx.update(roomDoc(code), { membros });
+          });
+          rememberRoom(code); refreshOnlineHome(); setJoinMsg("");
+          enterRoom(code);
+          toast("Pedido enviado! O líder da sala precisa te aceitar.");
+        } catch (e) { setJoinMsg(roomError(e)); }
+        btn.disabled = false;
+      }
+      function renderRoom() {
+        if (!ROOM) return;
+        const me = myMember();
+        const leader = isLeader();
+        $("room-code-label").textContent = ROOM.codigo || ROOM_CODE;
+        $("online-state").textContent = ROOM.estado === "jogando" ? "Torneio em andamento" : ROOM.estado === "finalizada" ? "Torneio encerrado" : "Aguardando jogadores";
+        $("btn-leave-room").classList.toggle("hidden", !me || me.status === "saiu");
+        const membros = (ROOM.membros || []).filter((m) => m.status !== "saiu");
+        const aceitos = membros.filter((m) => m.status === "aceito");
+        const pendentes = membros.filter((m) => m.status === "pendente");
+        $("room-count").textContent = "· " + aceitos.length + "/30";
+        $("room-waiting").classList.toggle("hidden", !(me && me.status === "pendente"));
+        $("room-rejected").classList.toggle("hidden", !(me && me.status === "recusado"));
+        const pendCard = $("room-pending-card");
+        if (leader && pendentes.length && ROOM.estado === "aguardando") {
+          pendCard.classList.remove("hidden");
+          $("room-pending").innerHTML = pendentes.map((m) =>
+            '<div class="member-row"><span class="face md"><span class="face-init">' + esc(initials(m.nome)) + '</span></span>' +
+            '<span class="minfo"><span class="mname">' + esc(m.nome) + '</span><br /><span class="mteam">' + esc(m.time || "") + '</span></span>' +
+            '<button class="btn small" data-accept="' + esc(m.email) + '" type="button">Aceitar</button>' +
+            '<button class="btn small ghost" data-reject="' + esc(m.email) + '" type="button">Recusar</button></div>').join("");
+          pendCard.querySelectorAll("[data-accept]").forEach((b) => b.addEventListener("click", () => decideMember(b.getAttribute("data-accept"), true)));
+          pendCard.querySelectorAll("[data-reject]").forEach((b) => b.addEventListener("click", () => decideMember(b.getAttribute("data-reject"), false)));
+        } else pendCard.classList.add("hidden");
+        $("room-members").innerHTML = membros.length ? membros.map((m) => {
+          const badges = [];
+          if (m.email === ROOM.lider) badges.push('<span class="badge gold">Líder</span>');
+          if (currentUser && m.email === currentUser.email) badges.push('<span class="badge">Você</span>');
+          if (m.status === "pendente") badges.push('<span class="badge wine">Aguardando aprovação</span>');
+          if (m.status === "recusado") badges.push('<span class="badge wine">Recusado</span>');
+          if (m.status === "aceito" && ROOM.estado === "aguardando") badges.push(m.pronto ? '<span class="badge green">Time pronto</span>' : '<span class="badge">Sem time ainda</span>');
+          let prog = "";
+          if (m.progresso) {
+            const p = m.progresso;
+            prog = p.v + "V · " + p.d + "D · " + (p.etapa || "") + (p.campeao ? " · 🏆 CAMPEÃO DA SALA" : p.fim ? " · campanha encerrada" : " · jogando agora");
+          }
+          const kick = (leader && ROOM.estado === "aguardando" && m.status === "aceito" && currentUser && m.email !== currentUser.email)
+            ? '<button class="btn small ghost" data-kick="' + esc(m.email) + '" type="button">Remover</button>' : "";
+          return '<div class="member-row"><span class="face md"><span class="face-init">' + esc(initials(m.nome)) + '</span></span>' +
+            '<span class="minfo"><span class="mname">' + esc(m.nome) + "</span> " + badges.join(" ") + '<br /><span class="mteam">' + esc(m.time || "") + (prog ? " · " + esc(prog) : "") + "</span></span>" + kick + "</div>";
+        }).join("") : '<p class="muted" style="margin:0;">Ninguém na sala ainda.</p>';
+        $("room-members").querySelectorAll("[data-kick]").forEach((b) => b.addEventListener("click", () => kickMember(b.getAttribute("data-kick"))));
+        const act = $("room-actions");
+        const showAct = !!(me && me.status === "aceito");
+        act.classList.toggle("hidden", !showAct);
+        if (!showAct) return;
+        const prontos = aceitos.filter((m) => m.pronto).length;
+        const bDraft = $("btn-room-draft"), bStart = $("btn-room-start"), bPlay = $("btn-room-play"), bHub = $("btn-room-hub");
+        [bDraft, bStart, bPlay, bHub].forEach((b) => b.classList.add("hidden"));
+        const title = $("room-actions-title"), text = $("room-actions-text"), note = $("room-actions-note");
+        note.textContent = "";
+        if (ROOM.estado === "aguardando") {
+          title.textContent = "Seu time na sala";
+          if (!me.pronto) {
+            text.textContent = "Monte seu time no draft normal (5 jogadores + técnico, grupos mistos embaralhados). Ele entra no torneio da sala quando o líder iniciar.";
+            bDraft.classList.remove("hidden"); bDraft.textContent = "Montar meu time";
+          } else {
+            text.textContent = "Seu time está pronto: " + me.time + ". Prontos: " + prontos + " de " + aceitos.length + " jogadores. Esperando o líder iniciar o torneio.";
+            bDraft.classList.remove("hidden"); bDraft.textContent = "Refazer meu time";
+            note.textContent = "Você pode refazer o draft enquanto o torneio não começa.";
+          }
+          if (leader) {
+            bStart.classList.remove("hidden");
+            bStart.disabled = prontos < 2;
+            bStart.textContent = "Iniciar o torneio (" + prontos + " prontos)";
+            if (prontos < 2) note.textContent = "O torneio só começa com pelo menos 2 jogadores com o time pronto. Quem não montou o time fica de fora desta sala.";
+          }
+        } else if (ROOM.estado === "jogando") {
+          title.textContent = "Torneio da sala em andamento";
+          const saved = loadCampaign();
+          if (!me.pronto) {
+            text.textContent = "O torneio já começou e você não montou um time a tempo — nesta sala você só acompanha. Na próxima, monte o time antes de o líder iniciar.";
+          } else if (saved && saved.onlineRoom === ROOM_CODE && saved.stage !== "done") {
+            text.textContent = "Seu torneio está em andamento neste aparelho: " + saved.wins + "V · " + saved.losses + "D (" + stageLabel(saved) + "). Todo mundo na sala vê seu progresso aqui, em tempo real.";
+            bHub.classList.remove("hidden");
+          } else if (me.progresso && me.progresso.fim) {
+            text.textContent = "Sua campanha na sala terminou: " + me.progresso.v + "V · " + me.progresso.d + "D" + (me.progresso.campeao ? " — você levantou a taça da sala! 🏆 O título já entrou no seu ranking." : ".") + " Acompanhe os outros jogadores até todo mundo terminar.";
+          } else {
+            text.textContent = "O líder iniciou o torneio! Entre agora: seu time cai nos grupos da NBA Cup junto com os times dos outros jogadores da sala — o resto dos grupos é completado por times da NBA.";
+            bPlay.classList.remove("hidden");
+            note.textContent = "Cada um joga os próprios jogos no próprio aparelho; os resultados aparecem aqui pra todo mundo, em tempo real. Se alguém abandonar no meio, o torneio dele é simulado até o fim pra sala não travar.";
+          }
+        } else {
+          title.textContent = "Torneio encerrado";
+          const champs = aceitos.filter((m) => m.progresso && m.progresso.campeao);
+          text.textContent = champs.length
+            ? "Sala encerrada. Taça da sala: " + champs.map((m) => (m.time || "") + " (" + m.nome + ")").join(", ") + " 🏆 — o título entrou no ranking de quem venceu."
+            : "Sala encerrada. Ninguém levantou a taça desta vez.";
+          note.textContent = "Para jogar de novo com a galera, crie uma sala nova na tela inicial.";
+        }
+      }
+      async function decideMember(email, accept) {
+        try {
+          await roomTransact((data) => ({ membros: (data.membros || []).map((m) => m.email === email ? Object.assign({}, m, { status: accept ? "aceito" : "recusado" }) : m) }));
+          toast(accept ? "Jogador aceito na sala." : "Pedido recusado.");
+        } catch (e) { setRoomMsg(roomError(e)); }
+      }
+      async function kickMember(email) {
+        try {
+          await roomTransact((data) => ({ membros: (data.membros || []).filter((m) => m.email !== email) }));
+          toast("Jogador removido da sala.");
+        } catch (e) { setRoomMsg(roomError(e)); }
+      }
+      async function leaveRoom() {
+        const code = ROOM_CODE, wasLeader = isLeader();
+        try {
+          await roomTransact((data) => {
+            const membros = (data.membros || []).map((m) => m.email === currentUser.email ? Object.assign({}, m, { status: "saiu" }) : m);
+            const patch = { membros };
+            if (data.lider === currentUser.email) {
+              const rest = membros.filter((m) => m.status === "aceito").sort((a, b) => (a.entrouEm || 0) - (b.entrouEm || 0));
+              if (rest.length) patch.lider = rest[0].email;
+            }
+            return patch;
+          });
+          const snap = await roomDoc(code).get();
+          if (snap.exists) {
+            const rest = (snap.data().membros || []).filter((m) => m.status === "aceito" || m.status === "pendente");
+            if (!rest.length) await roomDoc(code).delete();
+          }
+        } catch (e) { /* sai localmente mesmo se a rede falhar */ }
+        leaveRoomListener();
+        ROOM = null; ROOM_CODE = null; ROOM_MY_TEAM = null;
+        forgetRoom(code);
+        refreshOnlineHome();
+        refreshHome();
+        showView("home");
+        toast(wasLeader ? "Você saiu da sala — a liderança passou para o jogador mais antigo." : "Você saiu da sala.");
+      }
+      async function startRoomTournament() {
+        try {
+          await roomTransact((data) => {
+            const prontos = (data.membros || []).filter((m) => m.status === "aceito" && m.pronto).length;
+            if (data.estado !== "aguardando" || prontos < 2) return null;
+            return { estado: "jogando", iniciadoEm: Date.now() };
+          });
+          toast("Torneio iniciado! Cada jogador entra pelo botão \"Jogar meu torneio\" na sala.");
+        } catch (e) { setRoomMsg(roomError(e)); }
+      }
+      function finishOnlineDraft() {
+        ROOM_MY_TEAM = {
+          picks: DRAFT.picks.map((p) => ({ name: p.name, abbr: p.abbr, pos: p.pos, rating: p.rating, pts: p.pts, reb: p.reb, ast: p.ast, tpm: p.tpm, min: p.min, form: 0 })),
+          coach: DRAFT.coach ? { abbr: DRAFT.coach.abbr, name: DRAFT.coach.name, team: DRAFT.coach.team, rating: DRAFT.coach.rating } : null
+        };
+        const teamData = ROOM_MY_TEAM;
+        DRAFT = null;
+        ONLINE_DRAFT = false;
+        roomTransact((data) => ({
+          membros: (data.membros || []).map((m) => m.email === currentUser.email ? Object.assign({}, m, { status: "aceito", pronto: true, time: teamName(), logo: teamLogoId(), timeData: teamData }) : m)
+        })).then(() => toast("Time pronto na sala! Agora é esperar o líder iniciar o torneio."))
+          .catch((e) => setRoomMsg(roomError(e)));
+        showView("online");
+      }
+      function humanTeamFrom(m, key) {
+        const td = m.timeData;
+        const players = td.picks.map((p) => Object.assign({}, p, { form: 0 }));
+        return { abbr: key, name: m.time || ("Time de " + firstName(m.nome)), city: "Sala online", isUser: false, players: players, avgTop5: players.reduce((s, p) => s + p.rating, 0) / players.length, coach: td.coach || null, coachRating: td.coach ? td.coach.rating : null, coachName: td.coach ? td.coach.name : null, logoId: m.logo || TEAM_LOGOS[0].id, ownerName: m.nome };
+      }
+      function injectRoomTeams(camp, others) {
+        camp.onlineTeams = {};
+        others.forEach((o) => { camp.onlineTeams[o.key] = o.team; });
+        const targets = [camp.myGroup];
+        for (let gi = 0; gi < 6; gi++) if (gi !== camp.myGroup) targets.push(gi);
+        others.forEach((o, i) => {
+          const g = camp.groups[targets[i % targets.length]];
+          const idx = g.members.findIndex((a) => a !== "YOU" && !camp.onlineTeams[a]);
+          if (idx < 0) return;
+          const old = g.members[idx];
+          g.members[idx] = o.key;
+          g.fixtures.forEach((f) => { if (f.a === old) f.a = o.key; if (f.b === old) f.b = o.key; });
+        });
+      }
+      function startOnlinePlay() {
+        if (!ROOM || !ROOM_MY_TEAM) { toast("Monte seu time na sala primeiro."); return; }
+        const others = (ROOM.membros || []).filter((m) => m.status === "aceito" && m.pronto && m.timeData && m.email !== currentUser.email)
+          .map((m, i) => ({ key: "H" + (i + 1), team: humanTeamFrom(m, "H" + (i + 1)) }));
+        CAMP = createCampaign(ROOM_MY_TEAM.picks.map((p) => Object.assign({}, p, { form: 0 })), ROOM_MY_TEAM.coach);
+        CAMP.onlineRoom = ROOM_CODE;
+        injectRoomTeams(CAMP, others);
+        saveCampaign();
+        publishRoomProgress();
+        openHub();
+        toast("Torneio da sala no ar! Os times dos outros jogadores estão espalhados pelos grupos.");
+      }
+      function publishRoomProgress() {
+        if (!db || !CAMP || !CAMP.onlineRoom || !currentUser) return;
+        const code = CAMP.onlineRoom;
+        const fim = CAMP.stage === "done";
+        const prog = {
+          v: CAMP.wins, d: CAMP.losses,
+          etapa: fim ? (CAMP.endReason === "champion" ? "Campeão" : CAMP.endReason === "final" ? "Vice-campeão" : CAMP.endReason === "sf" ? "Caiu na semifinal" : CAMP.endReason === "qf" ? "Caiu nas quartas" : "Caiu nos grupos") : stageLabel(CAMP),
+          fim: fim, campeao: CAMP.champion === "YOU", vice: CAMP.endReason === "final"
+        };
+        db.runTransaction(async (tx) => {
+          const ref = roomDoc(code);
+          const snap = await tx.get(ref);
+          if (!snap.exists) return;
+          const data = snap.data();
+          const membros = (data.membros || []).map((m) => m.email === currentUser.email ? Object.assign({}, m, { progresso: prog }) : m);
+          const patch = { membros: membros };
+          if (prog.fim && data.estado === "jogando") {
+            const ativos = membros.filter((m) => m.status === "aceito" && m.pronto);
+            if (ativos.length && ativos.every((m) => m.progresso && m.progresso.fim)) patch.estado = "finalizada";
+          }
+          tx.update(ref, patch);
+        }).catch(() => { /* progresso tenta de novo no proximo jogo */ });
+      }
+      $("btn-online-create").addEventListener("click", createRoom);
+      $("btn-online-join-open").addEventListener("click", () => {
+        leaveRoomListener(); ROOM = null; ROOM_CODE = null;
+        $("online-room").classList.add("hidden");
+        $("online-join").classList.remove("hidden");
+        setJoinMsg("");
+        showView("online");
+      });
+      $("btn-online-mine").addEventListener("click", () => { const c = myRoomCodes()[0]; if (c) enterRoom(c); });
+      $("btn-join-room").addEventListener("click", () => joinRoom($("join-code").value));
+      $("join-code").addEventListener("keydown", (e) => { if (e.key === "Enter") joinRoom($("join-code").value); });
+      $("btn-online-back").addEventListener("click", () => { leaveRoomListener(); refreshHome(); refreshOnlineHome(); showView("home"); });
+      $("btn-copy-code").addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(ROOM_CODE || ""); toast("Código copiado: " + ROOM_CODE); }
+        catch (e) { toast("Código da sala: " + ROOM_CODE); }
+      });
+      $("btn-leave-room").addEventListener("click", leaveRoom);
+      $("btn-room-draft").addEventListener("click", () => { ONLINE_DRAFT = true; startDraft(); });
+      $("btn-room-start").addEventListener("click", startRoomTournament);
+      $("btn-room-play").addEventListener("click", startOnlinePlay);
+      $("btn-room-hub").addEventListener("click", () => {
+        const saved = loadCampaign();
+        if (saved && saved.onlineRoom === ROOM_CODE) { CAMP = saved; openHub(); }
+        else if (CAMP) openHub();
+        else toast("Nenhum torneio em andamento neste aparelho.");
       });
 
       /* ================= PLAYER DE MUSICA (a mesma playlist do Guinha Tips) ================= */

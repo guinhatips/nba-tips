@@ -876,6 +876,14 @@
               <h3 class="section-title" style="font-size:1.3rem;">Jogadores da sala <span class="faint" id="room-count"></span></h3>
               <div id="room-members"></div>
             </div>
+            <div class="card hidden" id="room-strength-card" style="margin-top:14px;">
+              <h3 class="section-title" style="font-size:1.3rem;">Forças dos jogadores no draft</h3>
+              <p class="muted" id="room-strength-text" style="margin:0 0 12px;"></p>
+              <div class="seg hidden" id="room-strength-seg" role="group" aria-label="Mostrar ou ocultar as forças dos jogadores no draft desta sala">
+                <button type="button" data-s="show" class="on">Mostrar forças</button>
+                <button type="button" data-s="hide">Ocultar forças</button>
+              </div>
+            </div>
             <div class="card hidden" id="room-actions" style="margin-top:14px;">
               <h3 class="section-title" style="font-size:1.3rem;" id="room-actions-title">Seu time na sala</h3>
               <p class="muted" id="room-actions-text" style="margin:0 0 12px;"></p>
@@ -1269,7 +1277,15 @@
          página ou entrar de novo) volta para "Mostrar forças" e o jogador
          escolhe de novo. Qualquer preferência antiga salva é apagada. */
       let hideStrengthsPref = false;
-      function hideStrengths() { return hideStrengthsPref; }
+      /* No modo online quem manda é a sala: durante o draft da sala (e em
+         toda a campanha dela) vale a escolha do LÍDER gravada no documento
+         da sala (campo ocultarForcas) — a preferência solo da tela inicial
+         não se aplica. Fora da sala, vale a escolha solo de sempre. */
+      function hideStrengths() {
+        if (ONLINE_DRAFT) return roomHideStrengths();
+        if (typeof CAMP !== "undefined" && CAMP && CAMP.onlineRoom) return !!CAMP.onlineHide;
+        return hideStrengthsPref;
+      }
       function setHideStrengths(v) {
         hideStrengthsPref = !!v;
         try { localStorage.removeItem(prefsKey()); } catch (e) {}
@@ -1278,7 +1294,7 @@
       function syncStrengthSeg() {
         const seg = $("strength-seg");
         if (!seg) return;
-        const hide = hideStrengths();
+        const hide = hideStrengthsPref;
         seg.querySelectorAll("button").forEach((b) =>
           b.classList.toggle("on", (b.getAttribute("data-s") === "hide") === hide));
       }
@@ -2373,6 +2389,17 @@
       function roomDoc(code) { return db.collection("salas").doc(code); }
       function myMember() { return (ROOM && currentUser) ? ((ROOM.membros || []).find((m) => m.email === currentUser.email) || null) : null; }
       function isLeader() { return !!(ROOM && currentUser && ROOM.lider === currentUser.email); }
+      /* Forças no draft da sala: a escolha é do LÍDER, gravada no documento
+         da sala (ocultarForcas) e feita antes de o torneio iniciar — depois
+         que o torneio começa, ninguém muda mais. */
+      function roomHideStrengths() { return !!(ROOM && ROOM.ocultarForcas); }
+      async function setRoomStrength(hide) {
+        if (!isLeader() || !ROOM || ROOM.estado !== "aguardando") return;
+        try {
+          await roomTransact((data) => data.estado === "aguardando" ? { ocultarForcas: !!hide } : null);
+          toast(hide ? "Forças ocultas no draft desta sala." : "Forças visíveis no draft desta sala.");
+        } catch (e) { setRoomMsg(roomError(e)); }
+      }
       function memberEntry(status) {
         return { email: currentUser.email, nome: currentUser.displayName || currentUser.email.split("@")[0], time: teamName(), logo: teamLogoId(), status: status, entrouEm: Date.now(), pronto: false, timeData: null, progresso: null };
       }
@@ -2415,7 +2442,7 @@
         try {
           let code = genRoomCode(), tries = 0;
           while (tries++ < 5) { const s = await roomDoc(code).get(); if (!s.exists) break; code = genRoomCode(); }
-          await roomDoc(code).set({ codigo: code, lider: currentUser.email, estado: "aguardando", criadoEm: Date.now(), membros: [memberEntry("aceito")] });
+          await roomDoc(code).set({ codigo: code, lider: currentUser.email, estado: "aguardando", ocultarForcas: false, criadoEm: Date.now(), membros: [memberEntry("aceito")] });
           rememberRoom(code);
           refreshOnlineHome();
           enterRoom(code);
@@ -2494,6 +2521,22 @@
             '<span class="minfo"><span class="mname">' + esc(m.nome) + "</span> " + badges.join(" ") + '<br /><span class="mteam">' + esc(m.time || "") + (prog ? " · " + esc(prog) : "") + "</span></span>" + kick + "</div>";
         }).join("") : '<p class="muted" style="margin:0;">Ninguém na sala ainda.</p>';
         $("room-members").querySelectorAll("[data-kick]").forEach((b) => b.addEventListener("click", () => kickMember(b.getAttribute("data-kick"))));
+        const sCard = $("room-strength-card"), sSeg = $("room-strength-seg"), sText = $("room-strength-text");
+        const showStrength = !!(me && me.status === "aceito" && ROOM.estado === "aguardando");
+        sCard.classList.toggle("hidden", !showStrength);
+        if (showStrength) {
+          const hideS = roomHideStrengths();
+          sSeg.classList.toggle("hidden", !leader);
+          sSeg.querySelectorAll("button").forEach((b) =>
+            b.classList.toggle("on", (b.getAttribute("data-s") === "hide") === hideS));
+          sText.textContent = leader
+            ? (hideS
+              ? "Você, o líder, ocultou as forças: no draft desta sala os cards mostram só foto, nome, posição e time — sem nota e sem médias, pra todo mundo. Só você muda isso, e só antes de iniciar o torneio."
+              : "Você, o líder, deixou as forças visíveis: no draft desta sala todo mundo vê a nota e as médias dos jogadores. Só você muda isso, e só antes de iniciar o torneio.")
+            : (hideS
+              ? "O líder desta sala ocultou as forças: no seu draft os cards mostram só foto, nome, posição e time — sem nota e sem médias. Quem escolhe é só o líder, antes de o torneio começar."
+              : "O líder desta sala deixou as forças visíveis: no seu draft você vê a nota e as médias dos jogadores. Quem escolhe é só o líder, antes de o torneio começar.");
+        }
         const act = $("room-actions");
         const showAct = !!(me && me.status === "aceito");
         act.classList.toggle("hidden", !showAct);
@@ -2630,6 +2673,7 @@
           .map((m, i) => ({ key: "H" + (i + 1), team: humanTeamFrom(m, "H" + (i + 1)) }));
         CAMP = createCampaign(ROOM_MY_TEAM.picks.map((p) => Object.assign({}, p, { form: 0 })), ROOM_MY_TEAM.coach);
         CAMP.onlineRoom = ROOM_CODE;
+        CAMP.onlineHide = roomHideStrengths();
         injectRoomTeams(CAMP, others);
         saveCampaign();
         publishRoomProgress();
@@ -2676,6 +2720,7 @@
         catch (e) { toast("Código da sala: " + ROOM_CODE); }
       });
       $("btn-leave-room").addEventListener("click", leaveRoom);
+      $("room-strength-seg").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => setRoomStrength(b.getAttribute("data-s") === "hide")));
       $("btn-room-draft").addEventListener("click", () => { ONLINE_DRAFT = true; startDraft(); });
       $("btn-room-start").addEventListener("click", startRoomTournament);
       $("btn-room-play").addEventListener("click", startOnlinePlay);

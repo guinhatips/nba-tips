@@ -348,6 +348,50 @@
       }
       .arena-band .band-logo img{ height:64px; width:auto; filter:drop-shadow(0 4px 14px rgba(0,0,0,.6)); }
       table.rank td.pos{ font-family:"Barlow Condensed"; font-weight:800; color:var(--gold2); font-size:1.05rem; }
+
+      /* ---------- vitrine animada da NBA Cup (tela inicial) ---------- */
+      .cup-showcase{
+        margin:0 0 18px; padding:16px 0 14px; border-radius:16px; overflow:hidden;
+        border:1px solid var(--gold-dim);
+        background:
+          radial-gradient(420px 150px at 50% -40px, rgba(217,164,65,.16), transparent 65%),
+          linear-gradient(180deg, #2a0d14, #160a0e 70%);
+      }
+      .cup-showcase .cs-head{ text-align:center; padding:0 14px; }
+      .cup-showcase .cs-title{
+        font-family:"Barlow Condensed"; font-weight:800; text-transform:uppercase;
+        font-size:1.55rem; letter-spacing:.22em; color:var(--gold2); line-height:1; margin:6px 0 2px;
+        text-shadow:0 0 18px rgba(217,164,65,.35);
+      }
+      .cup-showcase .cs-sub{ color:var(--muted); font-size:.86rem; margin:0; }
+      .stars-wrap{
+        margin-top:12px; overflow:hidden;
+        -webkit-mask-image:linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+        mask-image:linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+      }
+      .stars-track{ display:flex; gap:10px; width:max-content; padding:4px 10px; animation:stars-scroll 46s linear infinite; }
+      .stars-wrap:hover .stars-track{ animation-play-state:paused; }
+      @keyframes stars-scroll{ to{ transform:translateX(-50%); } }
+      .star-card{
+        width:122px; flex:none; text-align:center; padding:12px 6px 10px;
+        background:linear-gradient(180deg, rgba(147,22,40,.28), rgba(24,14,18,.9));
+        border:1px solid var(--line2); border-radius:12px;
+        animation:star-float 5.2s ease-in-out infinite;
+      }
+      @keyframes star-float{ 0%,100%{ transform:translateY(0); } 50%{ transform:translateY(-6px); } }
+      .star-card .face{
+        width:70px; height:70px; border:2px solid var(--gold);
+        box-shadow:0 0 0 3px rgba(217,164,65,.16), 0 0 16px rgba(217,164,65,.35), 0 8px 18px rgba(0,0,0,.5);
+      }
+      .star-card .face .face-init{ font-size:1.3rem; }
+      .star-name{ display:block; font-family:"Barlow Condensed"; font-weight:700; font-size:1rem; line-height:1.1; margin-top:8px; }
+      .star-team{ display:block; color:var(--gold2); font-size:.72rem; font-weight:600; letter-spacing:.04em; text-transform:uppercase; margin-top:2px; }
+      .star-nums{ display:block; color:var(--muted); font-size:.74rem; margin-top:4px; }
+      @media (prefers-reduced-motion: reduce){
+        .stars-track, .star-card{ animation:none !important; }
+        .stars-wrap{ overflow:visible; -webkit-mask-image:none; mask-image:none; }
+        .stars-track{ flex-wrap:wrap; width:auto; justify-content:center; }
+      }
     </style>
   </head>
   <body>
@@ -361,6 +405,14 @@
         <div style="text-align:center; margin:10px 0 2px;"><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" data-asset="trophy" alt="Troféu da NBA Cup em dourado sobre fundo vinho" style="width:138px; height:138px; object-fit:cover; border-radius:16px; border:1px solid var(--gold-dim); box-shadow:0 10px 30px rgba(147,22,40,.35);" /></div>
         <h1>Jogo <em>NBA Cup</em></h1>
         <p class="auth-sub">Monte seu quinteto com jogadores reais da NBA, vença os 7 jogos e levante a taça. Campanha perfeita: <b class="gold">7-0</b>.</p>
+        <div class="cup-showcase" aria-label="Principais jogadores da NBA na temporada 2026-27">
+          <div class="cs-head">
+            <span class="tag">Temporada 2026-27</span>
+            <div class="cs-title">NBA Cup</div>
+            <p class="cs-sub">As estrelas que você pode draftar — médias reais da temporada</p>
+          </div>
+          <div class="stars-wrap"><div class="stars-track" id="stars-track"></div></div>
+        </div>
         <div class="auth-box">
           <div class="tabs" role="tablist">
             <button id="tab-login" class="on" type="button">Entrar</button>
@@ -824,6 +876,25 @@
       const TEAM_ABBRS = Object.keys(TEAMS);
       const POT_NAMES = { 1: "Pote 1 · Gigantes", 2: "Pote 2 · Fortes", 3: "Pote 3 · Medianos", 4: "Pote 4 · Zebras" };
       function findPlayer(abbr, name) { const t = TEAMS[abbr]; if (!t) return null; return t.players.find((p) => p.name === name) || null; }
+
+      /* ================= VITRINE DE ESTRELAS (tela inicial) ================= */
+      (function buildStarsShowcase() {
+        const track = $("stars-track");
+        if (!track) return;
+        const starNames = ["Luka Dončić", "Victor Wembanyama", "Giannis Antetokounmpo", "Shai Gilgeous-Alexander", "Nikola Jokić", "Jayson Tatum", "Anthony Edwards", "Stephen Curry", "Kevin Durant", "LeBron James"];
+        const stars = [];
+        starNames.forEach((n) => {
+          for (const abbr of TEAM_ABBRS) { const p = findPlayer(abbr, n); if (p) { stars.push(p); break; } }
+        });
+        if (!stars.length) return;
+        const card = (p, i, hidden) =>
+          '<div class="star-card" style="animation-delay:' + (i * 0.45).toFixed(2) + 's"' + (hidden ? ' aria-hidden="true"' : "") + ">" +
+          faceHTML(p.name, "lg") +
+          '<span class="star-name">' + esc(p.name) + "</span>" +
+          '<span class="star-team">' + esc(p.team) + "</span>" +
+          '<span class="star-nums">' + fmt1(p.pts) + " pts · " + fmt1(p.reb) + " reb · " + fmt1(p.ast) + " ast</span></div>";
+        track.innerHTML = stars.map((p, i) => card(p, i, false)).join("") + stars.map((p, i) => card(p, i, true)).join("");
+      })();
 
       /* ================= ARENAS (oficiais 2025-26 — arenas-2026-12-10.json) ================= */
       const ARENAS = { atl: { arena: "State Farm Arena", city: "Atlanta" }, bkn: { arena: "Barclays Center", city: "Brooklyn" }, bos: { arena: "TD Garden", city: "Boston" }, cha: { arena: "Spectrum Center", city: "Charlotte" }, chi: { arena: "United Center", city: "Chicago" }, cle: { arena: "Rocket Arena", city: "Cleveland" }, dal: { arena: "American Airlines Center", city: "Dallas" }, den: { arena: "Ball Arena", city: "Denver" }, det: { arena: "Little Caesars Arena", city: "Detroit" }, gsw: { arena: "Chase Center", city: "San Francisco" }, hou: { arena: "Toyota Center", city: "Houston" }, ind: { arena: "Gainbridge Fieldhouse", city: "Indianapolis" }, lac: { arena: "Intuit Dome", city: "Inglewood" }, lal: { arena: "Crypto.com Arena", city: "Los Angeles" }, mem: { arena: "FedExForum", city: "Memphis" }, mia: { arena: "Kaseya Center", city: "Miami" }, mil: { arena: "Fiserv Forum", city: "Milwaukee" }, min: { arena: "Target Center", city: "Minneapolis" }, nop: { arena: "Smoothie King Center", city: "New Orleans" }, nyk: { arena: "Madison Square Garden", city: "New York" }, okc: { arena: "Paycom Center", city: "Oklahoma City" }, orl: { arena: "Kia Center", city: "Orlando" }, phi: { arena: "Xfinity Mobile Arena", city: "Philadelphia" }, phx: { arena: "Mortgage Matchup Center", city: "Phoenix" }, por: { arena: "Moda Center", city: "Portland" }, sac: { arena: "Golden 1 Center", city: "Sacramento" }, sas: { arena: "Frost Bank Center", city: "San Antonio" }, tor: { arena: "Scotiabank Arena", city: "Toronto" }, uta: { arena: "Delta Center", city: "Salt Lake City" }, was: { arena: "Capital One Arena", city: "Washington" } };

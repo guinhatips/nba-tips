@@ -349,48 +349,75 @@
       .arena-band .band-logo img{ height:64px; width:auto; filter:drop-shadow(0 4px 14px rgba(0,0,0,.6)); }
       table.rank td.pos{ font-family:"Barlow Condensed"; font-weight:800; color:var(--gold2); font-size:1.05rem; }
 
-      /* ---------- vitrine animada da NBA Cup (tela inicial) ---------- */
-      .cup-showcase{
-        margin:0 0 18px; padding:16px 0 14px; border-radius:16px; overflow:hidden;
-        border:1px solid var(--gold-dim);
+      /* ---------- foto de grupo da NBA Cup (login e tela inicial) ---------- */
+      .cup-photo{
+        margin:0 0 18px; padding:18px 14px 16px; border-radius:16px; overflow:hidden; position:relative;
+        border:1px solid var(--gold-dim); text-align:center;
         background:
-          radial-gradient(420px 150px at 50% -40px, rgba(217,164,65,.16), transparent 65%),
-          linear-gradient(180deg, #2a0d14, #160a0e 70%);
+          radial-gradient(460px 190px at 50% -50px, rgba(217,164,65,.2), transparent 65%),
+          linear-gradient(180deg, #2a0d14, #160a0e 72%);
+        animation:cup-glow 5.5s ease-in-out infinite;
       }
-      .cup-showcase .cs-head{ text-align:center; padding:0 14px; }
-      .cup-showcase .cs-title{
+      @keyframes cup-glow{
+        0%,100%{ box-shadow:0 0 0 rgba(217,164,65,0), inset 0 0 24px rgba(217,164,65,.05); }
+        50%{ box-shadow:0 0 26px rgba(217,164,65,.16), inset 0 0 34px rgba(217,164,65,.1); }
+      }
+      .cup-photo .cp-title{
         font-family:"Barlow Condensed"; font-weight:800; text-transform:uppercase;
-        font-size:1.55rem; letter-spacing:.22em; color:var(--gold2); line-height:1; margin:6px 0 2px;
-        text-shadow:0 0 18px rgba(217,164,65,.35);
+        font-size:clamp(2.6rem, 10vw, 3.6rem); letter-spacing:.14em; color:var(--gold2);
+        line-height:.95; margin:8px 0 4px; text-shadow:0 0 22px rgba(217,164,65,.4), 0 3px 0 rgba(0,0,0,.35);
       }
-      .cup-showcase .cs-sub{ color:var(--muted); font-size:.86rem; margin:0; }
-      .stars-wrap{
-        margin-top:12px; overflow:hidden;
-        -webkit-mask-image:linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
-        mask-image:linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+      .cup-photo .cp-sub{ color:var(--muted); font-size:.88rem; margin:0 auto; max-width:430px; }
+      .group-photo{
+        margin:16px auto 0; max-width:560px; border-radius:14px; overflow:hidden; position:relative;
+        border:2px solid var(--gold); box-shadow:0 14px 34px rgba(0,0,0,.55), 0 0 18px rgba(217,164,65,.22);
+        background:
+          radial-gradient(300px 130px at 50% 0%, rgba(217,164,65,.22), transparent 70%),
+          linear-gradient(180deg, #3a0f1a, #1c0a10 75%);
       }
-      .stars-track{ display:flex; gap:10px; width:max-content; padding:4px 10px; animation:stars-scroll 46s linear infinite; }
-      .stars-wrap:hover .stars-track{ animation-play-state:paused; }
-      @keyframes stars-scroll{ to{ transform:translateX(-50%); } }
-      .star-card{
-        width:122px; flex:none; text-align:center; padding:12px 6px 10px;
-        background:linear-gradient(180deg, rgba(147,22,40,.28), rgba(24,14,18,.9));
-        border:1px solid var(--line2); border-radius:12px;
-        animation:star-float 5.2s ease-in-out infinite;
+      .group-photo::after{
+        content:""; position:absolute; inset:0; pointer-events:none; z-index:7;
+        background:linear-gradient(115deg, transparent 30%, rgba(255,233,170,.14) 48%, transparent 62%);
+        background-size:250% 100%; animation:cup-shine 7s ease-in-out infinite;
       }
-      @keyframes star-float{ 0%,100%{ transform:translateY(0); } 50%{ transform:translateY(-6px); } }
-      .star-card .face{
-        width:70px; height:70px; border:2px solid var(--gold);
-        box-shadow:0 0 0 3px rgba(217,164,65,.16), 0 0 16px rgba(217,164,65,.35), 0 8px 18px rgba(0,0,0,.5);
+      @keyframes cup-shine{ 0%,55%{ background-position:120% 0; } 90%,100%{ background-position:-40% 0; } }
+      .gp-row{
+        display:flex; align-items:flex-end; justify-content:center; padding:20px 16px 0;
+        animation:cup-kenburns 16s ease-in-out infinite alternate; transform-origin:50% 100%;
       }
-      .star-card .face .face-init{ font-size:1.3rem; }
-      .star-name{ display:block; font-family:"Barlow Condensed"; font-weight:700; font-size:1rem; line-height:1.1; margin-top:8px; }
-      .star-team{ display:block; color:var(--gold2); font-size:.72rem; font-weight:600; letter-spacing:.04em; text-transform:uppercase; margin-top:2px; }
-      .star-nums{ display:block; color:var(--muted); font-size:.74rem; margin-top:4px; }
+      @keyframes cup-kenburns{ from{ transform:scale(1) translateY(0); } to{ transform:scale(1.055) translateY(-3px); } }
+      .gp-player{
+        flex:1 1 0; min-width:0; margin-left:-9%; position:relative;
+        border-radius:12px 12px 0 0; overflow:hidden; aspect-ratio:3/4.1;
+        border:2px solid var(--gold); border-bottom:none; background:radial-gradient(circle at 35% 30%, #a02036, var(--wine));
+        box-shadow:0 10px 22px rgba(0,0,0,.5);
+      }
+      .gp-player:first-child{ margin-left:0; }
+      .gp-player img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 18%; display:block; }
+      .gp-init{
+        position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+        font-family:"Barlow Condensed"; font-weight:700; font-size:1.5rem; color:#ffe9ec;
+      }
+      .gp-0{ transform:translateY(16px) rotate(-2.5deg) scale(.9); z-index:1; }
+      .gp-1{ transform:translateY(9px) rotate(-1.2deg) scale(.96); z-index:2; }
+      .gp-2{ transform:translateY(3px) rotate(-.5deg) scale(1.02); z-index:3; }
+      .gp-3{ transform:translateY(0) scale(1.09); z-index:5; }
+      .gp-4{ transform:translateY(0) scale(1.09); z-index:5; }
+      .gp-5{ transform:translateY(3px) rotate(.5deg) scale(1.02); z-index:3; }
+      .gp-6{ transform:translateY(9px) rotate(1.2deg) scale(.96); z-index:2; }
+      .gp-7{ transform:translateY(16px) rotate(2.5deg) scale(.9); z-index:1; }
+      .gp-names{
+        position:relative; z-index:6; margin:0; padding:9px 10px 10px; text-align:center;
+        background:linear-gradient(180deg, rgba(10,6,7,.25), rgba(10,6,7,.88) 40%);
+        color:var(--gold2); font-family:"Barlow Condensed"; font-weight:700; font-size:.92rem;
+        letter-spacing:.05em; text-transform:uppercase; line-height:1.25;
+      }
+      @media (max-width:480px){
+        .gp-row{ padding:14px 10px 0; }
+        .gp-names{ font-size:.78rem; }
+      }
       @media (prefers-reduced-motion: reduce){
-        .stars-track, .star-card{ animation:none !important; }
-        .stars-wrap{ overflow:visible; -webkit-mask-image:none; mask-image:none; }
-        .stars-track{ flex-wrap:wrap; width:auto; justify-content:center; }
+        .cup-photo, .gp-row, .group-photo::after{ animation:none !important; }
       }
     </style>
   </head>
@@ -405,13 +432,11 @@
         <div style="text-align:center; margin:10px 0 2px;"><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" data-asset="trophy" alt="Troféu da NBA Cup em dourado sobre fundo vinho" style="width:138px; height:138px; object-fit:cover; border-radius:16px; border:1px solid var(--gold-dim); box-shadow:0 10px 30px rgba(147,22,40,.35);" /></div>
         <h1>Jogo <em>NBA Cup</em></h1>
         <p class="auth-sub">Monte seu quinteto com jogadores reais da NBA, vença os 7 jogos e levante a taça. Campanha perfeita: <b class="gold">7-0</b>.</p>
-        <div class="cup-showcase" aria-label="Principais jogadores da NBA na temporada 2026-27">
-          <div class="cs-head">
-            <span class="tag">Temporada 2026-27</span>
-            <div class="cs-title">NBA Cup</div>
-            <p class="cs-sub">As estrelas que você pode draftar — médias reais da temporada</p>
-          </div>
-          <div class="stars-wrap"><div class="stars-track" id="stars-track"></div></div>
+        <div class="cup-photo">
+          <span class="tag">Temporada 2026-27</span>
+          <div class="cp-title">NBA Cup</div>
+          <p class="cp-sub">Os jogadores mais influentes da NBA, juntos e abraçados numa foto só — monte o seu quinteto com eles.</p>
+          <div class="group-photo" data-group-photo role="img" aria-label="Foto de grupo com Curry, Anthony Edwards, Tatum, Dončić, Wembanyama, Giannis, Jokić e Gilgeous-Alexander abraçados, como uma foto de time"></div>
         </div>
         <div class="auth-box">
           <div class="tabs" role="tablist">
@@ -507,6 +532,12 @@
               <button class="btn ghost hidden" id="btn-quit-home" type="button">Desistir da campanha</button>
             </div>
             <p class="faint" id="home-campaign-info" style="margin-top:12px;"></p>
+          </div>
+          <div class="cup-photo">
+            <span class="tag">Temporada 2026-27</span>
+            <div class="cp-title">NBA Cup</div>
+            <p class="cp-sub">Os jogadores mais influentes da NBA, juntos e abraçados numa foto só — monte o seu quinteto com eles.</p>
+            <div class="group-photo" data-group-photo role="img" aria-label="Foto de grupo com Curry, Anthony Edwards, Tatum, Dončić, Wembanyama, Giannis, Jokić e Gilgeous-Alexander abraçados, como uma foto de time"></div>
           </div>
           <img class="court-band" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" data-asset="court" alt="Quadra da NBA Cup vista de cima, em preto, vinho e dourado" />
           <div class="card" style="margin-top:14px;">
@@ -877,23 +908,25 @@
       const POT_NAMES = { 1: "Pote 1 · Gigantes", 2: "Pote 2 · Fortes", 3: "Pote 3 · Medianos", 4: "Pote 4 · Zebras" };
       function findPlayer(abbr, name) { const t = TEAMS[abbr]; if (!t) return null; return t.players.find((p) => p.name === name) || null; }
 
-      /* ================= VITRINE DE ESTRELAS (tela inicial) ================= */
-      (function buildStarsShowcase() {
-        const track = $("stars-track");
-        if (!track) return;
-        const starNames = ["Luka Dončić", "Victor Wembanyama", "Giannis Antetokounmpo", "Shai Gilgeous-Alexander", "Nikola Jokić", "Jayson Tatum", "Anthony Edwards", "Stephen Curry", "Kevin Durant", "LeBron James"];
+      /* ================= FOTO DE GRUPO DA NBA CUP (login e tela inicial) ================= */
+      (function buildGroupPhoto() {
+        const holders = document.querySelectorAll("[data-group-photo]");
+        if (!holders.length) return;
+        /* Uma foto só, em arco como foto de time: os mais influentes no centro */
+        const order = ["Stephen Curry", "Anthony Edwards", "Jayson Tatum", "Luka Dončić", "Victor Wembanyama", "Giannis Antetokounmpo", "Nikola Jokić", "Shai Gilgeous-Alexander"];
         const stars = [];
-        starNames.forEach((n) => {
+        order.forEach((n) => {
           for (const abbr of TEAM_ABBRS) { const p = findPlayer(abbr, n); if (p) { stars.push(p); break; } }
         });
         if (!stars.length) return;
-        const card = (p, i, hidden) =>
-          '<div class="star-card" style="animation-delay:' + (i * 0.45).toFixed(2) + 's"' + (hidden ? ' aria-hidden="true"' : "") + ">" +
-          faceHTML(p.name, "lg") +
-          '<span class="star-name">' + esc(p.name) + "</span>" +
-          '<span class="star-team">' + esc(p.team) + "</span>" +
-          '<span class="star-nums">' + fmt1(p.pts) + " pts · " + fmt1(p.reb) + " reb · " + fmt1(p.ast) + " ast</span></div>";
-        track.innerHTML = stars.map((p, i) => card(p, i, false)).join("") + stars.map((p, i) => card(p, i, true)).join("");
+        const shot = (p, i) => {
+          const uri = PHOTO_DATA[photoSlug(p.name)];
+          return '<div class="gp-player gp-' + i + '"><span class="gp-init">' + esc(initials(p.name)) + "</span>" +
+            (uri ? '<img src="' + uri + '" alt="" loading="lazy" onerror="this.remove();" />' : "") + "</div>";
+        };
+        const names = stars.map((p) => esc(p.name.split(" ").slice(-1)[0])).join(" · ");
+        const html = '<div class="gp-row">' + stars.map(shot).join("") + '</div><p class="gp-names">' + names + "</p>";
+        holders.forEach((h) => { h.innerHTML = html; });
       })();
 
       /* ================= ARENAS (oficiais 2025-26 — arenas-2026-12-10.json) ================= */

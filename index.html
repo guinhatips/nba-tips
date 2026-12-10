@@ -1494,7 +1494,7 @@ if("serviceWorker" in navigator && window.isSecureContext){
           <small id="daily-est">estimada —</small>
         </div>
       </div>
-      <p class="daily-how">Um bilhete por rodada, com <strong>4 seleções</strong> escolhidas só entre as linhas 80%+ verificadas dos jogos da rodada — linhas de pontos, rebotes, assistências ou bolas de 3 que bateram em pelo menos 6 dos últimos 7 jogos jogados. Uma seleção por jogo primeiro, misturando vários jogos. Jogador em dúvida, fora, voltando de lesão ou com minutos geridos fica fora. Nesta rodada: duas linhas 7/7 e duas 6/7.</p>
+      <p class="daily-how">Um bilhete por rodada, com <strong>3 seleções</strong> escolhidas só entre as linhas 80%+ verificadas dos jogos da rodada — linhas de pontos, rebotes, assistências ou bolas de 3 que bateram em pelo menos 6 dos últimos 7 jogos jogados. Uma seleção por jogo primeiro, misturando vários jogos. Jogador em dúvida, fora, voltando de lesão ou com minutos geridos fica fora. Nesta rodada: uma linha 7/7 e duas 6/7.</p>
       <ol class="daily-legs" id="daily-legs"></ol>
       <div class="daily-vote" id="daily-vote" hidden>
         <div class="daily-vote-head">
@@ -1515,7 +1515,7 @@ if("serviceWorker" in navigator && window.isSecureContext){
         <button class="btn-ghost" id="daily-use" type="button" disabled>Usar no formulário de aposta</button>
         <span class="daily-status" id="daily-status" role="status"></span>
       </div>
-      <p class="daily-note" id="daily-note">A odd estimada (neste bilhete, ~3,56) é um cálculo do histórico dos últimos 7 jogos — <strong>não é a cotação da casa</strong>. Monta o bilhete e confirma a odd final na casa antes de apostar: ela pode ficar acima ou abaixo da estimada. Linha 80%+ é histórico, não garantia. Linhas calculadas do jogo a jogo dos últimos 7 jogos de cada jogador (consulta 10/12/2026; fontes: Basketball-Reference, StatMuse, StatRankings e FantasyData). Atualizado em 10/12/2026 às 09:25 (horário de Brasília).</p>
+      <p class="daily-note" id="daily-note">A odd estimada (neste bilhete, ~1,64) é um cálculo do histórico dos últimos 7 jogos — <strong>não é a cotação da casa</strong>. Monta o bilhete e confirma a odd final na casa antes de apostar: ela pode ficar acima ou abaixo da estimada. Linha 80%+ é histórico, não garantia. Linhas calculadas do jogo a jogo dos últimos 7 jogos de cada jogador (consulta 10/12/2026; fontes: Basketball-Reference, StatMuse, StatRankings e FantasyData). Atualizado em 10/12/2026 às 09:25 (horário de Brasília).</p>
       <div class="daily-history" id="daily-history">
         <h3>Histórico do Bilhete do dia</h3>
         <p class="dh-summary">0 greens em 2 bilhetes — 0% de acerto</p>
@@ -6698,8 +6698,8 @@ if("serviceWorker" in navigator && window.isSecureContext){
       ? [["Victor Wembanyama","pontos"],["Jayson Tatum","pontos"],
          ["Jalen Johnson","rebotes"],["Stephon Castle","assistências"]]
       : dateIso === "2026-12-10"
-      ? [["Karl-Anthony Towns","rebotes"],["Desmond Bane","bolas de 3"],
-         ["Shai Gilgeous-Alexander","pontos"],["Kevin Durant","pontos"]]
+      ? [["Tyler Herro","bolas de 3"],["Michael Porter Jr.","bolas de 3"],
+         ["Jarrett Allen","rebotes"]]
 : null;
     if(DAILY_PICKS){
       DAILY_PICKS.forEach(function(want){
@@ -6717,7 +6717,7 @@ if("serviceWorker" in navigator && window.isSecureContext){
     }
     /* Odd estimada do relatório de análise pro bilhete verificado
        manualmente da rodada (cálculo do histórico, não cotação). */
-    var REPORT_EST = {"2026-12-10": 3.56};
+    var REPORT_EST = {"2026-12-10": 1.64};
     if(REPORT_EST[dateIso]) est = REPORT_EST[dateIso];
     if(picked.length < 2){
       metaEl.textContent = "Sem linhas 80%+ suficientes nos jogos de hoje pra montar o bilhete.";
@@ -6791,7 +6791,10 @@ if("serviceWorker" in navigator && window.isSecureContext){
        — nenhuma contagem é inventada. No dia seguinte, com uma data
        nova, a contagem e o direito de votar recomeçam do zero. */
     var VOTE_API = "https://script.google.com/macros/s/AKfycbzJCJg4_AFOdm_D1_qTSSXilMu8E_UNESv8Cruj0MxQaRrjkX5LoHfjvktIUu4QHVgE/exec";
-    var VOTE_KEY = "guinha-bilhete-voto-v1";
+    /* Chave v2: o bilhete de 10/12/2026 foi refeito (3 pernas, regra
+       da odd mínima 1,50), então a votação dele recomeça do zero —
+       votos dados no bilhete antigo de 10/12 não travam nem contam. */
+    var VOTE_KEY = "guinha-bilhete-voto-v2";
     var voteBox = document.getElementById("daily-vote");
     var voteConfioBtn = document.getElementById("vote-confio");
     var voteNaoBtn = document.getElementById("vote-nao");

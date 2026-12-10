@@ -287,6 +287,13 @@
       }
       .champ-badge.show{ display:inline-block; }
       .feed .face{ margin-right:2px; }
+      .venue{
+        display:inline-flex; align-items:center; gap:7px; margin:4px auto 0;
+        font-family:"Barlow Condensed"; font-weight:700; font-size:1.05rem; letter-spacing:.05em;
+        color:var(--gold2); text-transform:uppercase;
+      }
+      .venue svg{ flex:none; }
+      .venue small{ color:var(--faint); font-size:.78rem; letter-spacing:.08em; }
     </style>
   </head>
   <body>
@@ -434,6 +441,7 @@
               <div class="vs">×</div>
               <div><div id="hub-opp-logo" style="margin-bottom:6px; min-height:30px;"></div><div class="tname" id="hub-opp">Adversário</div><div class="faint" id="hub-opp-where"></div></div>
             </div>
+            <div><span class="venue" id="hub-venue"></span></div>
             <div class="probbar"><div class="pw" id="prob-w" style="width:50%"></div><div class="pl" id="prob-l" style="width:50%"></div></div>
             <div class="prob-labels"><span class="gold" id="prob-wt">Vitória 50%</span><span style="color:#ff9d94;" id="prob-lt">Derrota 50%</span></div>
             <div class="hub-actions">
@@ -469,6 +477,7 @@
         <section id="view-game" class="hidden">
           <div class="card scoreboard">
             <div><span class="live-dot"></span><span class="tag wine" id="game-stage">Fase de grupos</span></div>
+            <div><span class="venue" id="game-venue" style="font-size:.92rem;"></span></div>
             <div class="sb-teams" style="margin-top:8px;">
               <div class="sb-name" id="sb-name-a">Seu time</div>
               <div class="sb-score"><span id="sb-score-a">0</span><span class="sep">:</span><span id="sb-score-b">0</span></div>
@@ -653,6 +662,31 @@
       const TEAM_ABBRS = Object.keys(TEAMS);
       const POT_NAMES = { 1: "Pote 1 · Gigantes", 2: "Pote 2 · Fortes", 3: "Pote 3 · Medianos", 4: "Pote 4 · Zebras" };
       function findPlayer(abbr, name) { const t = TEAMS[abbr]; if (!t) return null; return t.players.find((p) => p.name === name) || null; }
+
+      /* ================= ARENAS (oficiais 2025-26 — arenas-2026-12-10.json) ================= */
+      const ARENAS = { atl: { arena: "State Farm Arena", city: "Atlanta" }, bkn: { arena: "Barclays Center", city: "Brooklyn" }, bos: { arena: "TD Garden", city: "Boston" }, cha: { arena: "Spectrum Center", city: "Charlotte" }, chi: { arena: "United Center", city: "Chicago" }, cle: { arena: "Rocket Arena", city: "Cleveland" }, dal: { arena: "American Airlines Center", city: "Dallas" }, den: { arena: "Ball Arena", city: "Denver" }, det: { arena: "Little Caesars Arena", city: "Detroit" }, gsw: { arena: "Chase Center", city: "San Francisco" }, hou: { arena: "Toyota Center", city: "Houston" }, ind: { arena: "Gainbridge Fieldhouse", city: "Indianapolis" }, lac: { arena: "Intuit Dome", city: "Inglewood" }, lal: { arena: "Crypto.com Arena", city: "Los Angeles" }, mem: { arena: "FedExForum", city: "Memphis" }, mia: { arena: "Kaseya Center", city: "Miami" }, mil: { arena: "Fiserv Forum", city: "Milwaukee" }, min: { arena: "Target Center", city: "Minneapolis" }, nop: { arena: "Smoothie King Center", city: "New Orleans" }, nyk: { arena: "Madison Square Garden", city: "New York" }, okc: { arena: "Paycom Center", city: "Oklahoma City" }, orl: { arena: "Kia Center", city: "Orlando" }, phi: { arena: "Xfinity Mobile Arena", city: "Philadelphia" }, phx: { arena: "Mortgage Matchup Center", city: "Phoenix" }, por: { arena: "Moda Center", city: "Portland" }, sac: { arena: "Golden 1 Center", city: "Sacramento" }, sas: { arena: "Frost Bank Center", city: "San Antonio" }, tor: { arena: "Scotiabank Arena", city: "Toronto" }, uta: { arena: "Delta Center", city: "Salt Lake City" }, was: { arena: "Capital One Arena", city: "Washington" } };
+      const NEUTRAL_FINAL = { arena: "Hinkle Fieldhouse", city: "Indianapolis" };
+      /* O time do jogador não tem arena própria: quem recebe o jogo é o time da NBA
+         (mandante). Na final, quadra neutra — nunca a arena de um dos finalistas. */
+      function venueForMatch(match) {
+        if (!match) return null;
+        if (match.kind === "final") return { arena: NEUTRAL_FINAL.arena, city: NEUTRAL_FINAL.city, neutral: true };
+        const v = ARENAS[match.oppAbbr];
+        return v ? { arena: v.arena, city: v.city, neutral: false } : null;
+      }
+      function venueText(match) { const v = venueForMatch(match); return v ? v.arena + ", " + v.city : ""; }
+      function venueHTML(match) {
+        const v = venueForMatch(match);
+        if (!v) return "";
+        return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#d9a441" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-5.6-7-11a7 7 0 0 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>' +
+          "<span>" + esc(v.arena) + ", " + esc(v.city) + "</span>" + (v.neutral ? "<small>Quadra neutra</small>" : "");
+      }
+      function venueForGame(g) {
+        if (!g) return "";
+        if (g.label === "Final da NBA Cup") return NEUTRAL_FINAL.arena + ", " + NEUTRAL_FINAL.city;
+        const v = ARENAS[g.oppAbbr];
+        return v ? v.arena + ", " + v.city : "";
+      }
 
       /* ================= FIREBASE / AUTH ================= */
       const firebaseConfig = {
@@ -1246,6 +1280,7 @@
         $("hub-opp-logo").innerHTML = logoHTML(match.oppAbbr, true);
         $("hub-opp").textContent = opp.name;
         $("hub-opp-where").textContent = "de " + opp.city + " · Média " + teamStrength(opp).toFixed(1).replace(".", ",");
+        $("hub-venue").innerHTML = venueHTML(match);
         const p = winProb(CAMP.myTeam, opp);
         $("prob-w").style.width = p + "%"; $("prob-l").style.width = (100 - p) + "%";
         $("prob-wt").textContent = "Vitória " + p + "%"; $("prob-lt").textContent = "Derrota " + (100 - p) + "%";
@@ -1293,13 +1328,14 @@
         const res = simGame(CAMP.myTeam, opp, true);
         PLAY = { res, match, idx: 0, paused: false, timer: null, done: false };
         $("game-stage").textContent = match.label;
+        $("game-venue").innerHTML = venueHTML(match);
         $("sb-name-a").textContent = CAMP.myTeam.name;
         $("sb-name-b").textContent = opp.name;
         $("sb-score-a").textContent = "0"; $("sb-score-b").textContent = "0";
         $("sb-clock").textContent = "Q1 · 12:00";
         $("qbar-fill").style.width = "0%";
         $("feed").innerHTML = "";
-        addFeedItem({ sys: true, text: "Vai começar: " + CAMP.myTeam.name + " × " + opp.name + " — " + match.label + "." });
+        addFeedItem({ sys: true, text: "Vai começar: " + CAMP.myTeam.name + " × " + opp.name + " — " + match.label + (venueText(match) ? ", no " + venueText(match) : "") + "." });
         renderLiveBox(null);
         $("btn-pause").textContent = "⏸ Pausar";
         showView("game");
@@ -1380,7 +1416,7 @@
         rt.textContent = out.won ? "Vitória!" : "Derrota";
         rt.className = "result-tag " + (out.won ? "win" : "loss");
         $("post-score-a").textContent = res.sa; $("post-score-b").textContent = res.sb;
-        $("post-matchup").textContent = CAMP.myTeam.name + " × " + opp.name + " · " + match.label;
+        $("post-matchup").textContent = CAMP.myTeam.name + " × " + opp.name + " · " + match.label + (venueText(match) ? " · " + venueText(match) : "");
         $("post-record").textContent = CAMP.wins + "V · " + CAMP.losses + "D";
         $("post-perfect").textContent = CAMP.losses === 0 ? "· Campanha perfeita até aqui ✨" : "";
         const scorer = topOf(res.stats, "pts"), passer = topOf(res.stats, "ast");
@@ -1422,7 +1458,7 @@
           const stars = CAMP.perfect ? 3 : CAMP.losses <= 1 ? 2 : 1;
           $("champ-stars").innerHTML = "★★★".split("").map((s, i) => '<span class="' + (i < stars ? "" : "off") + '">★</span>').join("");
           $("champ-headline").textContent = "“" + CAMP.championHeadline + "”";
-          $("champ-final-line").textContent = "Final: " + CAMP.myTeam.name + " " + finalGame.sf + " × " + finalGame.sa + " " + finalGame.oppName + ".";
+          $("champ-final-line").textContent = "Final: " + CAMP.myTeam.name + " " + finalGame.sf + " × " + finalGame.sa + " " + finalGame.oppName + " — no " + NEUTRAL_FINAL.arena + ", " + NEUTRAL_FINAL.city + " (quadra neutra).";
           const starBox = $("champ-star");
           if (CAMP.lastStats) {
             const mine = Object.values(CAMP.lastStats).filter((s) => s.abbr === "YOU");
@@ -1442,7 +1478,7 @@
         }
         $("end-recap").innerHTML = CAMP.userGames.map((g) =>
           '<div style="display:flex; justify-content:space-between; gap:10px; padding:8px 0; border-top:1px dashed var(--line);">' +
-          "<span><span class='faint'>" + esc(g.label) + "</span><br />" + logoHTML(g.oppAbbr) + esc(g.oppName) + "</span>" +
+          "<span><span class='faint'>" + esc(g.label) + "</span><br />" + logoHTML(g.oppAbbr) + esc(g.oppName) + (venueForGame(g) ? "<br /><span class='faint' style='font-size:.85rem;'>" + esc(venueForGame(g)) + "</span>" : "") + "</span>" +
           "<span style='text-align:right;'><b>" + g.sf + " × " + g.sa + "</b><br /><span class='result-tag " + (g.win ? "win" : "loss") + "' style='font-size:.95rem;'>" + (g.win ? "Vitória" : "Derrota") + "</span></span></div>").join("");
         $("end-tables").innerHTML = CAMP.groups.map((g) => "<h4 style='margin:16px 0 6px; font-family:\"Barlow Condensed\"; text-transform:uppercase; color:var(--gold2);'>" + g.name + "</h4>" + standingsTableHTML(g, false)).join("") +
           "<h4 style='margin:16px 0 6px; font-family:\"Barlow Condensed\"; text-transform:uppercase; color:var(--gold2);'>Mata-mata</h4>" + bracketHTML();

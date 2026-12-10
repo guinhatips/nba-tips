@@ -615,7 +615,9 @@
             <div class="card">
               <h3 class="section-title" style="font-size:1.3rem;">Destaques do jogo</h3>
               <p style="margin:0 0 4px;"><b>Cestinha:</b> <span id="post-top-scorer">—</span></p>
-              <p style="margin:0;"><b>Líder de assistências:</b> <span id="post-top-assist">—</span></p>
+              <p style="margin:0 0 4px;"><b>Líder de assistências:</b> <span id="post-top-assist">—</span></p>
+              <p style="margin:0 0 4px;"><b>Líder de rebotes:</b> <span id="post-top-rebound">—</span></p>
+              <p style="margin:0;"><b>Líder de bolas de 3:</b> <span id="post-top-three">—</span></p>
               <h3 class="section-title" style="font-size:1.3rem; margin-top:18px;">Forma dos titulares</h3>
               <ul class="formlist" id="post-form"></ul>
               <p class="faint" style="font-size:.85rem; margin:8px 0 0;">🔥 esquenta a nota no próximo jogo (+1) · ❄️ esfria (−1).</p>
@@ -1698,9 +1700,11 @@
         $("post-matchup").textContent = CAMP.myTeam.name + " × " + opp.name + " · " + match.label + (venueText(match) ? " · " + venueText(match) : "");
         $("post-record").textContent = CAMP.wins + "V · " + CAMP.losses + "D";
         $("post-perfect").textContent = CAMP.losses === 0 ? "· Campanha perfeita até aqui ✨" : "";
-        const scorer = topOf(res.stats, "pts"), passer = topOf(res.stats, "ast");
+        const scorer = topOf(res.stats, "pts"), passer = topOf(res.stats, "ast"), rebounder = topOf(res.stats, "reb"), shooter3 = topOf(res.stats, "tpm");
         $("post-top-scorer").innerHTML = scorer ? faceHTML(scorer.name, "sm") + " <b>" + esc(scorer.name) + "</b> (" + esc(scorer.teamName) + ") — " + scorer.pts + " pontos" : "—";
         $("post-top-assist").innerHTML = passer ? faceHTML(passer.name, "sm") + " <b>" + esc(passer.name) + "</b> (" + esc(passer.teamName) + ") — " + passer.ast + " assistências" : "—";
+        $("post-top-rebound").innerHTML = rebounder ? faceHTML(rebounder.name, "sm") + " <b>" + esc(rebounder.name) + "</b> (" + esc(rebounder.teamName) + ") — " + rebounder.reb + " rebotes" : "—";
+        $("post-top-three").innerHTML = shooter3 ? faceHTML(shooter3.name, "sm") + " <b>" + esc(shooter3.name) + "</b> (" + esc(shooter3.teamName) + ") — " + shooter3.tpm + " bolas de 3" : "—";
         $("post-form").innerHTML = out.formChanges.map((f) =>
           "<li><span style='display:flex; align-items:center; gap:8px;'>" + faceHTML(f.name, "sm") + esc(f.name) + "</span>" +
           "<span class='faint'>" + f.pts + " pts · " + f.reb + " reb · " + f.ast + " ast</span>" +

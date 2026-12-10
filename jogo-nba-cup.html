@@ -1482,6 +1482,9 @@
         syncCoachProfile(coach);
         if (SETUP_MODE === "online") {
           syncRoomIdentity();
+          /* refazer o draft: libera as reservas do draft anterior antes
+             de sortear de novo — os atletas voltam pro pool da sala */
+          releaseMyDraftClaims();
           ONLINE_DRAFT = true;
           startDraft();
         } else {
@@ -1538,11 +1541,14 @@
            de verdade no grupo. Craque (nota 90+) segue com metade da
            chance — supertime não cai do céu no sorteio */
         const weight = (p) => Math.pow(Math.max(1, p.rating - 58), 0.4) * (p.rating >= 90 ? 0.5 : 1);
+        /* sala online: atleta já reservado por OUTRO jogador (draftClaims)
+           nem entra no sorteio — some do draft de todo mundo na hora */
+        const blockedNames = ONLINE_DRAFT ? otherClaimedNames() : null;
         const candidates = (pos, relaxTeam) => {
           const c = [];
           TEAM_ABBRS.forEach((a) => {
             if (!relaxTeam && usedTeams.has(a)) return;
-            TEAMS[a].players.forEach((p) => { if (p.pos === pos && !usedNames.has(p.name) && !pool.some((q) => q.name === p.name)) c.push(p); });
+            TEAMS[a].players.forEach((p) => { if (p.pos === pos && !usedNames.has(p.name) && !(blockedNames && blockedNames.has(p.name)) && !pool.some((q) => q.name === p.name)) c.push(p); });
           });
           return c;
         };
@@ -1571,6 +1577,8 @@
         shuffle(TEAM_ABBRS.slice()).forEach((a) => {
           if (pool.length >= 6) return;
           const c = COACHES[a]; if (!c) return;
+          /* sala online: técnico já reservado por outro jogador fica fora */
+          if (ONLINE_DRAFT && claimedByOther(claimKeyCoach(c.nome))) return;
           pool.push({ abbr: a, name: c.nome, team: c.time, rating: c.rating, pct: c.apr, titulos: c.titulos, temporadas: c.temporadas, interino: c.interino });
         });
         DRAFT.coachPool = shuffle(pool);
@@ -1597,16 +1605,19 @@
           : coachPhase
             ? "Contratação do técnico — 6ª e última escolha do draft: o técnico não joga, mas comanda o time da lateral da quadra. A nota dele soma um bônus de força em todos os jogos — quanto maior a nota, maior o bônus. Técnico fraco quase não ajuda."
             : "Contratação " + (n + 1) + " de 6 — grupo misto: cada jogador é de um time diferente e só entra na vaga da própria posição — 2 armadores (G), 2 alas (F) e 1 pivô (C), jamais fora dela. Depois dos 5 titulares, a 6ª escolha é a Contratação do técnico." +
-              (hide ? " Forças ocultas: sem nota e sem médias — confie no seu conhecimento." : "");
+              (hide ? " Forças ocultas: sem nota e sem médias — confie no seu conhecimento." : "") +
+              (ONLINE_DRAFT ? " Sala online: cada escolha é reservada na hora e some do draft dos outros jogadores da sala." : "");
         /* lista principal conforme a fase */
         const listEl = $("plist");
         if (coachPhase) {
           $("plist-title").textContent = "Contratação do técnico — escolha 1 técnico (6ª escolha)";
           listEl.innerHTML = DRAFT.coachPool.map((c) => {
-            return '<button type="button" class="prow" data-coach="' + esc(c.abbr) + '">' +
+            const takenBy = ONLINE_DRAFT ? claimedByOther(claimKeyCoach(c.name)) : null;
+            return '<button type="button" class="prow" data-coach="' + esc(c.abbr) + '"' + (takenBy ? " disabled" : "") + '>' +
               coachFaceHTML(c, "md") +
               '<span class="pinfo"><span class="pname">' + esc(c.name) + (c.interino ? ' <span class="faint">(interino)</span>' : "") + '</span><br /><span class="pmeta">' +
               (hide ? esc(c.team) : esc(c.team) + " · " + (c.pct * 100).toFixed(1).replace(".", ",") + "% de aproveitamento · " + c.titulos + (c.titulos === 1 ? " título" : " títulos") + " · " + c.temporadas + " temp.") +
+              (takenBy ? ' · <b style="color:var(--gold);">draftado por ' + esc(claimerName(takenBy)) + "</b>" : "") +
               '</span></span>' +
               '<span class="poschip">TEC</span>' +
               (hide ? "" : '<span class="rating">' + c.rating + '<small>NOTA</small></span>') + '</button>';
@@ -1619,10 +1630,12 @@
           const list = done ? DRAFT.picks : DRAFT.pool;
           $("plist-title").textContent = done ? "Seu quinteto + seu técnico" : "Escolha 1 jogador";
           listEl.innerHTML = list.map((p) => {
-            return '<button type="button" class="prow" data-name="' + esc(p.name) + '" ' + (done ? "disabled" : "") + '>' +
+            const takenBy = (!done && ONLINE_DRAFT) ? claimedByOther(p.name) : null;
+            return '<button type="button" class="prow" data-name="' + esc(p.name) + '" ' + ((done || takenBy) ? "disabled" : "") + '>' +
               faceHTML(p.name, "md") +
               '<span class="pinfo"><span class="pname">' + esc(p.name) + '</span><br /><span class="pmeta">' +
               (hide ? esc(p.team) : esc(p.team) + " · " + fmt1(p.pts) + " pts · " + fmt1(p.reb) + " reb · " + fmt1(p.ast) + " ast · " + fmt1(p.tpm) + " bolas de 3") +
+              (takenBy ? ' · <b style="color:var(--gold);">draftado por ' + esc(claimerName(takenBy)) + "</b>" : "") +
               '</span></span>' +
               '<span class="poschip">' + p.pos + '</span>' +
               (hide ? "" : '<span class="rating">' + p.rating + '<small>NOTA</small></span>') + '</button>';
@@ -1669,15 +1682,35 @@
             '</span></span><span class="poschip">TEC</span>';
         }
       }
-      function pickPlayer(p) {
+      async function pickPlayer(p) {
         if (!DRAFT || DRAFT.picks.length >= 5) return;
         /* posição é lei: ninguém entra fora da vaga que ele atua */
         if (!slotOpen(p.pos)) { toast(p.name + " é " + p.pos + " e as vagas de " + p.pos + " já estão fechadas."); return; }
+        if (ONLINE_DRAFT) {
+          /* reserva em tempo real: antes de entrar no meu time, o atleta é
+             gravado como MEU no documento da sala — se outro jogador da
+             sala reservou primeiro, o pick é rejeitado na hora */
+          const other = claimedByOther(p.name);
+          if (other) { toast(p.name + " já foi draftado por " + claimerName(other) + " nesta sala."); genDraftPool(); return; }
+          const claim = await claimDraftKey(p.name);
+          if (claim === "taken") { toast(p.name + " acabou de ser draftado por outro jogador da sala."); if (DRAFT) genDraftPool(); return; }
+          if (claim === "error") { toast("Não consegui reservar " + p.name + " — confira sua internet e tente de novo."); return; }
+          if (!DRAFT || DRAFT.picks.length >= 5 || DRAFT.picks.some((q) => q.name === p.name)) return;
+        }
         DRAFT.picks.push({ name: p.name, abbr: p.abbr, pos: p.pos, rating: p.rating, pts: p.pts, reb: p.reb, ast: p.ast, tpm: p.tpm, min: p.min, form: 0 });
         if (DRAFT.picks.length >= 5) genCoachPool(); else genDraftPool();
       }
-      function pickCoach(c) {
+      async function pickCoach(c) {
         if (!DRAFT || DRAFT.picks.length < 5 || DRAFT.coach) return;
+        if (ONLINE_DRAFT) {
+          const key = claimKeyCoach(c.name);
+          const other = claimedByOther(key);
+          if (other) { toast(c.name + " já foi draftado por " + claimerName(other) + " nesta sala."); genCoachPool(); return; }
+          const claim = await claimDraftKey(key);
+          if (claim === "taken") { toast(c.name + " acabou de ser draftado por outro jogador da sala."); if (DRAFT) genCoachPool(); return; }
+          if (claim === "error") { toast("Não consegui reservar o técnico — confira sua internet e tente de novo."); return; }
+          if (!DRAFT || DRAFT.coach) return;
+        }
         DRAFT.coach = c;
         renderDraft();
       }
@@ -2471,6 +2504,9 @@
       $("btn-quit-confirm").addEventListener("click", () => {
         $("modal-quit").classList.add("hidden");
         stopPlayback();
+        /* desistir no meio do draft online libera as minhas reservas —
+           os atletas voltam pro draft dos outros jogadores da sala */
+        if (ONLINE_DRAFT) releaseMyDraftClaims();
         ONLINE_DRAFT = false;
         CAMP = null;
         DRAFT = null;
@@ -2502,6 +2538,8 @@
          Membro: email, nome, time, logo, status
          (pendente/aceito/recusado/saiu), entrouEm, pronto,
          timeData {picks, coach}, progresso {v, d, etapa, fim, campeao, vice}.
+         draftClaims: mapa nome do atleta (ou "TEC:"+nome) -> e-mail de quem
+         reservou no draft — a reserva em tempo real entre os jogadores.
          Sem login confirmado nao ha sala: esta tela so existe dentro do
          app, depois da validacao de e-mail que ja existia.
          Regras da colecao no console do Firestore (publicar uma vez):
@@ -2572,6 +2610,72 @@
           if (patch) tx.update(ref, patch);
         });
       }
+      /* ============ RESERVA EM TEMPO REAL DO DRAFT (draftClaims) ============
+         Mapa no documento da sala: chave = nome do atleta (jogador) ou
+         "TEC:" + nome (técnico); valor = e-mail de quem reservou.
+         Ao escolher um atleta/técnico no draft online, a reserva é gravada
+         NA HORA, dentro de uma transação com checagem: se outro jogador já
+         reservou, o pick é rejeitado. O onSnapshot da sala filtra esses
+         nomes do pool dos outros jogadores (e marca "draftado por X" em
+         quem já estava na tela). Salas antigas, sem o campo, funcionam
+         igual — o mapa nasce vazio na primeira reserva. */
+      function claimKeyCoach(name) { return "TEC:" + name; }
+      function claimOwner(key) { return (ROOM && ROOM.draftClaims) ? (ROOM.draftClaims[key] || null) : null; }
+      function claimedByOther(key) {
+        const o = claimOwner(key);
+        return (o && currentUser && o !== currentUser.email) ? o : null;
+      }
+      function claimerName(email) {
+        const m = ((ROOM && ROOM.membros) || []).find((x) => x.email === email);
+        return m ? firstName(m.nome) : "outro jogador";
+      }
+      function otherClaimedNames() {
+        const s = new Set();
+        if (ROOM && ROOM.draftClaims && currentUser) Object.keys(ROOM.draftClaims).forEach((k) => {
+          if (k.indexOf("TEC:") !== 0 && ROOM.draftClaims[k] !== currentUser.email) s.add(k);
+        });
+        return s;
+      }
+      /* retorna "ok" (reservei ou já era meu), "taken" (outro reservou
+         primeiro) ou "error" (rede/servidor) */
+      async function claimDraftKey(key) {
+        if (!db || !ROOM_CODE || !currentUser) return "ok";
+        let result = "error";
+        try {
+          await db.runTransaction(async (tx) => {
+            const ref = roomDoc(ROOM_CODE);
+            const snap = await tx.get(ref);
+            if (!snap.exists) { result = "error"; return; }
+            const claims = Object.assign({}, snap.data().draftClaims || {});
+            const owner = claims[key];
+            if (owner && owner !== currentUser.email) { result = "taken"; return; }
+            claims[key] = currentUser.email;
+            tx.update(ref, { draftClaims: claims });
+            result = "ok";
+          });
+        } catch (e) { result = "error"; }
+        return result;
+      }
+      /* libera TODAS as minhas reservas — usado ao refazer o draft, ao
+         desistir (voltar ao início) e ao sair da sala */
+      function releaseMyDraftClaims() {
+        if (!db || !ROOM_CODE || !currentUser) return Promise.resolve();
+        return roomTransact((data) => {
+          const claims = data.draftClaims || {};
+          const next = {};
+          let changed = false;
+          Object.keys(claims).forEach((k) => { if (claims[k] === currentUser.email) changed = true; else next[k] = claims[k]; });
+          return changed ? { draftClaims: next } : null;
+        }).catch(() => {});
+      }
+      /* remove as reservas de um e-mail qualquer do mapa (líder removendo
+         um jogador, ou o próprio jogador saindo da sala) */
+      function stripClaimsOf(claims, email) {
+        const next = {};
+        let changed = false;
+        Object.keys(claims || {}).forEach((k) => { if (claims[k] === email) changed = true; else next[k] = claims[k]; });
+        return changed ? next : null;
+      }
       function leaveRoomListener() { if (roomUnsub) { try { roomUnsub(); } catch (e) {} roomUnsub = null; } }
       function enterRoom(code) {
         if (!db) { toast("As salas online não carregaram. Verifique sua internet e recarregue a página."); return; }
@@ -2586,6 +2690,10 @@
           const me = myMember();
           if (me && me.timeData) ROOM_MY_TEAM = me.timeData;
           renderRoom();
+          /* draft online em andamento: reserva nova de outro jogador
+             atualiza a minha lista na hora (some do sorteio e quem já
+             estava na tela aparece como "draftado por X") */
+          if (ONLINE_DRAFT && DRAFT) renderDraft();
         }, (e) => { setRoomMsg(roomError(e)); });
       }
       async function createRoom() {
@@ -2594,7 +2702,7 @@
         try {
           let code = genRoomCode(), tries = 0;
           while (tries++ < 5) { const s = await roomDoc(code).get(); if (!s.exists) break; code = genRoomCode(); }
-          await roomDoc(code).set({ codigo: code, lider: currentUser.email, estado: "aguardando", ocultarForcas: false, criadoEm: Date.now(), membros: [memberEntry("aceito")] });
+          await roomDoc(code).set({ codigo: code, lider: currentUser.email, estado: "aguardando", ocultarForcas: false, draftClaims: {}, criadoEm: Date.now(), membros: [memberEntry("aceito")] });
           rememberRoom(code);
           refreshOnlineHome();
           enterRoom(code);
@@ -2749,7 +2857,13 @@
       }
       async function kickMember(email) {
         try {
-          await roomTransact((data) => ({ membros: (data.membros || []).filter((m) => m.email !== email) }));
+          await roomTransact((data) => {
+            const patch = { membros: (data.membros || []).filter((m) => m.email !== email) };
+            /* jogador removido libera as reservas do draft dele */
+            const freed = stripClaimsOf(data.draftClaims, email);
+            if (freed) patch.draftClaims = freed;
+            return patch;
+          });
           toast("Jogador removido da sala.");
         } catch (e) { setRoomMsg(roomError(e)); }
       }
@@ -2759,6 +2873,9 @@
           await roomTransact((data) => {
             const membros = (data.membros || []).map((m) => m.email === currentUser.email ? Object.assign({}, m, { status: "saiu" }) : m);
             const patch = { membros };
+            /* quem sai libera as reservas do draft pros outros jogadores */
+            const freed = stripClaimsOf(data.draftClaims, currentUser.email);
+            if (freed) patch.draftClaims = freed;
             if (data.lider === currentUser.email) {
               const rest = membros.filter((m) => m.status === "aceito").sort((a, b) => (a.entrouEm || 0) - (b.entrouEm || 0));
               if (rest.length) patch.lider = rest[0].email;
@@ -2784,7 +2901,8 @@
           await roomTransact((data) => {
             const prontos = (data.membros || []).filter((m) => m.status === "aceito" && m.pronto).length;
             if (data.estado !== "aguardando" || prontos < 2) return null;
-            return { estado: "jogando", iniciadoEm: Date.now() };
+            /* torneio começou: o draft acabou, as reservas não servem mais */
+            return { estado: "jogando", iniciadoEm: Date.now(), draftClaims: {} };
           });
           toast("Torneio iniciado! Cada jogador entra pelo botão \"Jogar meu torneio\" na sala.");
         } catch (e) { setRoomMsg(roomError(e)); }

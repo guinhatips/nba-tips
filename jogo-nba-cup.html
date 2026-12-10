@@ -562,7 +562,7 @@
             </div>
           </div>
           <div class="steps">
-            <div class="card step"><div class="n">1</div><h3>Monte seu time</h3><p>Cada rodada do sorteio mistura jogadores de vários times diferentes — nada de elenco de um time só. Você escolhe 1 de cada grupo de 6, até fechar os 5 titulares (2 armadores, 2 alas e 1 pivô, cada um só na própria posição) e, na Contratação do técnico — a 6ª escolha do draft — escolhe 1 entre 6 técnicos reais. A nota do técnico soma bônus de força ao time: quanto maior, melhor.</p></div>
+            <div class="card step"><div class="n">1</div><h3>Monte seu time</h3><p>Cada rodada do sorteio mistura jogadores de vários times diferentes — nada de elenco de um time só. Você escolhe 1 de cada grupo de 10, em ordem embaralhada — a posição na lista não entrega a força de ninguém — até fechar os 5 titulares (2 armadores, 2 alas e 1 pivô, cada um só na própria posição) e, na Contratação do técnico — a 6ª escolha do draft — escolhe 1 entre 6 técnicos reais. A nota do técnico soma bônus de força ao time: quanto maior, melhor.</p></div>
             <div class="card step"><div class="n">2</div><h3>Acompanhe ao vivo</h3><p>Cada jogo é simulado e narrado lance a lance, quarto a quarto, com placar, relógio e box score dos seus jogadores — e o seu técnico na lateral da quadra, instruindo o time ao lado do técnico adversário.</p></div>
             <div class="card step"><div class="n">3</div><h3>Vença tudo</h3><p>7 jogos, 7 vitórias: grupo, quartas, semifinal e final. A campanha perfeita vale manchete e troféu na sua sala.</p></div>
           </div>
@@ -1268,9 +1268,11 @@
       }
       function slotsFilled() { const f = { G: 0, F: 0, C: 0 }; DRAFT.picks.forEach((p) => f[p.pos]++); return f; }
       function slotOpen(pos) { const need = SLOT_ORDER.filter((s) => s === pos).length; return slotsFilled()[pos] < need; }
-      /* Cada rodada oferece 6 jogadores de times DIFERENTES, embaralhados,
-         só nas posições que ainda faltam (G/G/F/F/C). Nenhum time domina o
-         grupo e ninguém monta supertime pescando um elenco só. */
+      /* Cada rodada oferece 10 jogadores de times DIFERENTES, em ordem
+         EMBARALHADA — a posição na lista nunca revela a força de ninguém
+         (nem com as forças ocultas dá pra pescar "os primeiros" do grupo).
+         Só entram posições que ainda faltam (G/G/F/F/C). Nenhum time domina
+         o grupo e ninguém monta supertime pescando um elenco só. */
       function genDraftPool() {
         const openPos = ["G", "F", "C"].filter((pos) => slotOpen(pos));
         const usedTeams = new Set();
@@ -1299,11 +1301,14 @@
            aberta entra no grupo — o quinteto sempre pode ser fechado */
         shuffle(openPos.slice()).forEach((pos) => addFrom(pos));
         let guard = 0;
-        while (pool.length < 6 && guard++ < 60) { if (!addFrom(pick(openPos))) break; }
-        DRAFT.pool = pool.slice().sort((a, b) => b.rating - a.rating);
+        while (pool.length < 10 && guard++ < 100) { if (!addFrom(pick(openPos))) break; }
+        /* NUNCA ordenar por nota: a ordem sorteada é a ordem da lista —
+           embaralhada, ela não entrega quem é mais forte */
+        DRAFT.pool = shuffle(pool);
         renderDraft();
       }
-      /* rodada do técnico: 6 técnicos reais, de times diferentes */
+      /* rodada do técnico: 6 técnicos reais, de times diferentes,
+         também em ordem embaralhada (nada de lista por nota) */
       function genCoachPool() {
         const pool = [];
         shuffle(TEAM_ABBRS.slice()).forEach((a) => {
@@ -1311,7 +1316,7 @@
           const c = COACHES[a]; if (!c) return;
           pool.push({ abbr: a, name: c.nome, team: c.time, rating: c.rating, pct: c.apr, titulos: c.titulos, temporadas: c.temporadas, interino: c.interino });
         });
-        DRAFT.coachPool = pool.slice().sort((a, b) => b.rating - a.rating);
+        DRAFT.coachPool = shuffle(pool);
         renderDraft();
       }
       function renderDraft() {
@@ -1543,11 +1548,14 @@
         const rot = rotationOf(team);
         const top = team.isUser ? rot : rot.slice(0, 5);
         const base = top.reduce((s, p) => s + effRating(p, team.isUser), 0) / top.length;
-        /* dificuldade maior (pedido do Guilherme, calibrada por simulação):
-           adversário rende +1,4 acima da média do top-5 (profundidade/mando)
-           e soma o bônus do técnico real dele; o usuário soma o do técnico
-           que draftou — time mediano quase nunca levanta a taça */
-        return base + coachBonus(team) + (team.isUser ? 0 : 1.4);
+        /* dificuldade calibrada por simulação (Monte Carlo): adversário
+           rende +3,0 acima da média do top-5 (profundidade/mando) e soma o
+           bônus do técnico real dele; o usuário soma o do técnico que
+           draftou. O +3,0 compensa o draft com 10 opções por rodada (com
+           o antigo +1,4 o título de um time bem montado disparava pra
+           ~44%; recalibrado, volta à casa de ~30–36%) — time mediano
+           quase nunca levanta a taça */
+        return base + coachBonus(team) + (team.isUser ? 0 : 3.0);
       }
       function winProb(mine, opp) {
         const d = teamStrength(mine) - teamStrength(opp);

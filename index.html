@@ -964,7 +964,7 @@ if("serviceWorker" in navigator && window.isSecureContext){
     font-weight:600;color:inherit;text-decoration:underline dotted var(--gold) 2px;text-underline-offset:3px}
   .leader-btn:hover{color:var(--wine)}
   @media (prefers-color-scheme: dark){.leader-btn:hover{color:#ff8a7a}}
-  /* ---------- bilhete do dia: linhas 80%+ mirando odd 1,80 ---------- */
+  /* ---------- bilhete do dia: linhas 80%+ mirando odd mínima 1,50 ---------- */
   .daily{margin:0 0 22px}
   .daily-card{background:var(--surface);border:1.5px solid var(--gold);border-radius:18px;
     box-shadow:var(--shadow);overflow:hidden}
@@ -1489,13 +1489,13 @@ if("serviceWorker" in navigator && window.isSecureContext){
           <p class="daily-meta" id="daily-meta">Montando o bilhete da próxima rodada (quinta, 10/12) com as linhas 80%+…</p>
         </div>
         <div class="daily-odd">
-          <span>Odd alvo</span>
-          <strong>1,80</strong>
+          <span>Odd mínima</span>
+          <strong>1,50</strong>
           <small id="daily-est">estimada —</small>
         </div>
       </div>
       <p class="daily-noround">Hoje não há rodada na NBA — o Bilhete do dia volta na próxima rodada (10/12).</p>
-      <p class="daily-how">Um bilhete por rodada, com <strong>4 seleções</strong> escolhidas só entre as linhas 80%+ verificadas dos jogos da rodada — linhas de pontos, rebotes, assistências ou bolas de 3 que bateram em pelo menos 6 dos últimos 7 jogos jogados. Uma seleção por jogo primeiro, misturando vários jogos. Jogador em dúvida, fora, voltando de lesão ou com minutos geridos fica fora. Nesta rodada: duas linhas 7/7 e duas 6/7.</p>
+      <p class="daily-how">Um bilhete por rodada, com <strong>3 seleções</strong> escolhidas só entre as linhas 80%+ verificadas dos jogos da rodada — linhas de pontos, rebotes, assistências ou bolas de 3 que bateram em pelo menos 6 dos últimos 7 jogos jogados. Uma seleção por jogo primeiro, misturando vários jogos. Jogador em dúvida, fora, voltando de lesão ou com minutos geridos fica fora. Nesta rodada: uma linha 7/7 e duas 6/7.</p>
       <ol class="daily-legs" id="daily-legs"></ol>
       <div class="daily-vote" id="daily-vote" hidden>
         <div class="daily-vote-head">
@@ -1516,7 +1516,7 @@ if("serviceWorker" in navigator && window.isSecureContext){
         <button class="btn-ghost" id="daily-use" type="button" disabled>Usar no formulário de aposta</button>
         <span class="daily-status" id="daily-status" role="status"></span>
       </div>
-      <p class="daily-note" id="daily-note">A odd estimada (neste bilhete, ~3,56) é um cálculo do histórico dos últimos 7 jogos — <strong>não é a cotação da casa</strong>. Monta o bilhete e confirma a odd final na casa antes de apostar: ela pode ficar acima ou abaixo da estimada. Linha 80%+ é histórico, não garantia. Linhas calculadas do jogo a jogo dos últimos 7 jogos de cada jogador (consulta 09/12/2026; fontes: Basketball-Reference, StatMuse, StatRankings e FantasyData). Atualizado em 09/12/2026 às 10:20 (horário de Brasília).</p>
+      <p class="daily-note" id="daily-note">A odd estimada (neste bilhete, ~1,64) é um cálculo do histórico dos últimos 7 jogos — <strong>não é a cotação da casa</strong>. Monta o bilhete e confirma a odd final na casa antes de apostar: ela pode ficar acima ou abaixo da estimada. Linha 80%+ é histórico, não garantia. Linhas calculadas do jogo a jogo dos últimos 7 jogos de cada jogador (consulta 09/12/2026; fontes: Basketball-Reference, StatMuse, StatRankings e FantasyData). Atualizado em 09/12/2026 às 10:20 (horário de Brasília).</p>
       <div class="daily-history" id="daily-history">
         <h3>Histórico do Bilhete do dia</h3>
         <p class="dh-summary">0 greens em 2 bilhetes — 0% de acerto</p>
@@ -6610,7 +6610,7 @@ if("serviceWorker" in navigator && window.isSecureContext){
       break;
     }
   });
-  /* Bilhete do dia (odd alvo 1,80): montado dos quintetos prováveis de
+  /* Bilhete do dia (odd mínima 1,50): montado dos quintetos prováveis de
      hoje (#day-hoje) + linhas 80%+ (HIT80) + médias dos últimos 7 jogos
      (LAST7), então a atualização diária dos jogos/linhas remonta o
      bilhete sozinha. Critério: só linhas relevantes que a casa costuma
@@ -6618,8 +6618,7 @@ if("serviceWorker" in navigator && window.isSecureContext){
      1,5+); jogador em dúvida/fora/voltando/com minutos geridos fica
      fora. Entra primeiro a melhor seleção de cada jogo (maior índice
      80%+, desempate pela folga pra média dos últimos 7), completando
-     até a odd estimada chegar perto de 1,80 (mínimo 4 seleções, máximo
-     6). A odd estimada usa a taxa de acerto suavizada
+     até a odd estimada chegar a pelo menos 1,50 (mínimo 3 seleções, máximo 4). A odd estimada usa a taxa de acerto suavizada
      (acertos+3)/(jogos+4) por seleção — estimativa interna do
      histórico, não cotação da casa. */
   (function buildDailyTicket(){
@@ -6632,7 +6631,7 @@ if("serviceWorker" in navigator && window.isSecureContext){
     var whatsBtn = document.getElementById("daily-whats");
     var statusEl = document.getElementById("daily-status");
     var MIN_LINE = [9.5, 4.5, 3.5, 1.5]; /* pts, reb, ast, bolas de 3 */
-    var TARGET = 1.80, STOP_AT = 1.75, MIN_LEGS = 4, MAX_LEGS = 6;
+    var TARGET = 1.50, STOP_AT = 1.50, MIN_LEGS = 3, MAX_LEGS = 4;
     function escDaily(s){
       return String(s).replace(/[&<>"']/g, function(c){
         return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
@@ -6694,8 +6693,8 @@ if("serviceWorker" in navigator && window.isSecureContext){
       ? [["Victor Wembanyama","pontos"],["Jayson Tatum","pontos"],
          ["Jalen Johnson","rebotes"],["Stephon Castle","assistências"]]
       : dateIso === "2026-12-10"
-      ? [["Karl-Anthony Towns","rebotes"],["Desmond Bane","bolas de 3"],
-         ["Shai Gilgeous-Alexander","pontos"],["Kevin Durant","pontos"]]
+      ? [["Tyler Herro","bolas de 3"],["Michael Porter Jr.","bolas de 3"],
+         ["Jarrett Allen","rebotes"]]
 : null;
     if(DAILY_PICKS){
       DAILY_PICKS.forEach(function(want){
@@ -6713,7 +6712,7 @@ if("serviceWorker" in navigator && window.isSecureContext){
     }
     /* Odd estimada do relatório de análise pro bilhete verificado
        manualmente da rodada (cálculo do histórico, não cotação). */
-    var REPORT_EST = {"2026-12-10": 3.56};
+    var REPORT_EST = {"2026-12-10": 1.64};
     if(REPORT_EST[dateIso]) est = REPORT_EST[dateIso];
     if(picked.length < 2){
       metaEl.textContent = "Sem linhas 80%+ suficientes nos jogos de hoje pra montar o bilhete.";
@@ -6757,7 +6756,7 @@ if("serviceWorker" in navigator && window.isSecureContext){
         openStats(name, "", btn, todayOppOf(name));
       });
     });
-    var ticketText = "Bilhete do dia — linhas 80%+ · odd alvo 1,80 (estimada " + oddFmt(est) + ") · " + dateLabel + "\n"
+    var ticketText = "Bilhete do dia — linhas 80%+ · odd mínima 1,50 (estimada " + oddFmt(est) + ") · " + dateLabel + "\n"
       + picked.map(function(c, i){
           return (i + 1) + ". " + c.name + " mais de " + fmt(c.line) + " " + c.market
             + " — " + c.gameLabel + (c.time ? " · " + c.time : "")

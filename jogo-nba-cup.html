@@ -809,7 +809,7 @@
             <button class="btn small ghost" id="btn-ranking-back" type="button">Voltar</button>
           </div>
           <div class="card">
-            <p class="muted" style="margin:0 0 12px;">Quem levanta a taça entra aqui: o ranking soma os títulos e os vice-campeonatos de cada jogador cadastrado. Título vale mais — primeiro desempate é o número de taças.</p>
+            <p class="muted" style="margin:0 0 12px;">Quem levanta a taça entra aqui: o ranking soma os títulos e os vice-campeonatos de cada jogador cadastrado e é atualizado automaticamente sempre que uma campanha termina — todo mundo que entra no jogo vê a mesma tabela. O nome que aparece é o do seu time. Título vale mais — primeiro desempate é o número de taças.</p>
             <div id="ranking-body"><p class="muted" style="margin:0;">Carregando o ranking...</p></div>
           </div>
         </section>
@@ -2011,6 +2011,12 @@
         return pick(["É campeão! A taça da NBA Cup tem dono!", "Drama, suor e glória: campeão da NBA Cup!", "Noite de gala: o quinteto levanta a NBA Cup!"]);
       }
       function showEnd() {
+        /* Ranking atualizado sempre que uma campanha termina: se a gravação
+           feita na hora da final falhou, tenta de novo ao mostrar o fim. */
+        if (CAMP && CAMP.stage === "done" && !CAMP.rankingRecorded) {
+          if (CAMP.endReason === "champion") recordRankingResult("title");
+          else if (CAMP.endReason === "final") recordRankingResult("vice");
+        }
         const champ = CAMP.champion === "YOU";
         $("end-champ").classList.toggle("hidden", !champ);
         $("end-out").classList.toggle("hidden", champ);
@@ -2113,13 +2119,11 @@
       $("btn-end-home").addEventListener("click", () => { refreshHome(); showView("home"); });
 
       /* ================= RANKING (Firestore — compartilhado, por e-mail) ================= */
-      /* Documento ranking/{email}: nome, email, titulos, vices, atualizadoEm.
+      /* Documento ranking/{email}: nome, email, time, titulos, vices, atualizadoEm.
          Escrita só do dono logado (regra do Firestore); leitura pública.
-         A tela mostra só nome, títulos e vices — e-mail nunca aparece. */
+         A tela mostra o nome do time (jogador embaixo), títulos e vices — e-mail nunca aparece. */
       async function recordRankingResult(kind) {
         if (!db || !currentUser || !currentUser.email || !CAMP || CAMP.rankingRecorded) return;
-        CAMP.rankingRecorded = true;
-        saveCampaign();
         const email = currentUser.email;
         const ref = db.collection("ranking").doc(email);
         try {
@@ -2129,13 +2133,17 @@
             tx.set(ref, {
               nome: currentUser.displayName || email.split("@")[0],
               email: email,
+              time: teamName(),
               titulos: (d.titulos || 0) + (kind === "title" ? 1 : 0),
               vices: (d.vices || 0) + (kind === "vice" ? 1 : 0),
               atualizadoEm: new Date().toISOString()
             });
           });
-        } catch (e) { /* ranking fora do ar não pode travar o jogo */ }
-        syncRankingTeamName();
+          /* só marca como registrado DEPOIS que salvou: se a gravação falhar
+             (sem internet, por exemplo), a tela final tenta de novo */
+          CAMP.rankingRecorded = true;
+          saveCampaign();
+        } catch (e) { /* ranking fora do ar não pode travar o jogo; showEnd tenta de novo */ }
       }
       function openRanking() { showView("ranking"); loadRanking(); }
       async function loadRanking() {
@@ -2143,15 +2151,28 @@
         if (!db) { box.innerHTML = '<p class="muted" style="margin:0;">Ranking indisponível no momento. Tente de novo mais tarde.</p>'; return; }
         box.innerHTML = '<p class="muted" style="margin:0;">Carregando o ranking...</p>';
         try {
-          const snap = await db.collection("ranking").orderBy("titulos", "desc").orderBy("vices", "desc").limit(50).get();
+          /* Busca a coleção direto do servidor e ordena aqui no aparelho
+             (títulos, depois vices). NÃO usar orderBy duplo na consulta:
+             ele exige um índice composto no Firestore que não existe,
+             e a consulta inteira falhava — era o "ranking indisponível". */
+          let snap;
+          try { snap = await db.collection("ranking").limit(200).get({ source: "server" }); }
+          catch (e) { snap = await db.collection("ranking").limit(200).get(); }
           if (snap.empty) { box.innerHTML = '<p class="muted" style="margin:0;">Ninguém levantou a taça ainda. O primeiro título pode ser o seu.</p>'; return; }
+          const rows = snap.docs.map((doc) => ({ id: doc.id, d: doc.data() }));
+          rows.sort((a, b) =>
+            ((b.d.titulos || 0) - (a.d.titulos || 0)) ||
+            ((b.d.vices || 0) - (a.d.vices || 0)) ||
+            String(a.d.time || a.d.nome || "").localeCompare(String(b.d.time || b.d.nome || "")));
           let i = 0;
-          box.innerHTML = '<table class="stand rank"><thead><tr><th>#</th><th>Jogador</th><th class="num">🏆 Títulos</th><th class="num">🥈 Vices</th></tr></thead><tbody>' +
-            snap.docs.map((doc) => {
-              const d = doc.data(); i++;
-              const me = !!(currentUser && doc.id === currentUser.email);
-              return '<tr class="' + (me ? "me" : "") + '"><td class="pos">' + i + "</td><td>" + (me ? "<b>" : "") + esc(d.nome || "Jogador") + (me ? "</b> (você)" : "") +
-                (d.time ? '<br /><span class="faint" style="font-size:.82rem;">' + esc(d.time) + "</span>" : "") +
+          box.innerHTML = '<table class="stand rank"><thead><tr><th>#</th><th>Time</th><th class="num">🏆 Títulos</th><th class="num">🥈 Vices</th></tr></thead><tbody>' +
+            rows.slice(0, 50).map((r) => {
+              const d = r.d; i++;
+              const me = !!(currentUser && r.id === currentUser.email);
+              const main = d.time || d.nome || "Jogador";
+              const sub = (d.time && d.nome) ? d.nome : "";
+              return '<tr class="' + (me ? "me" : "") + '"><td class="pos">' + i + "</td><td>" + (me ? "<b>" : "") + esc(main) + (me ? "</b> (você)" : "") +
+                (sub ? '<br /><span class="faint" style="font-size:.82rem;">' + esc(sub) + "</span>" : "") +
                 '</td><td class="num"><b>' + (d.titulos || 0) + '</b></td><td class="num">' + (d.vices || 0) + "</td></tr>";
             }).join("") + "</tbody></table>";
         } catch (e) {

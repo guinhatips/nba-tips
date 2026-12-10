@@ -317,8 +317,6 @@
       .musicbar .mbtn:hover{ filter:brightness(1.3); }
       .musicbar .mvol{ flex:none; display:flex; align-items:center; gap:5px; color:var(--muted); font-size:.82rem; font-weight:700; }
       .musicbar .mvol .mbtn{ width:30px; height:30px; min-height:30px; font-size:.9rem; }
-      .mprogress{ height:5px; background:#0d0709; border-top:1px solid var(--line); cursor:pointer; }
-      .mprogress i{ display:block; height:100%; width:0%; background:linear-gradient(90deg,var(--gold),var(--gold2)); }
       #yt-holder{ position:absolute; width:1px; height:1px; overflow:hidden; opacity:0; pointer-events:none; left:-10px; top:-10px; }
       @media (max-width:560px){ .musicbar .mtime{ display:none; } }
 
@@ -511,7 +509,6 @@
             <button class="mbtn" id="btn-vol-up" type="button" aria-label="Aumentar volume">+</button>
           </div>
         </div>
-        <div class="mprogress" id="music-progress" role="button" aria-label="Avançar na música"><i id="music-progress-fill"></i></div>
       </div>
 
       <main class="wrap">
@@ -2213,13 +2210,6 @@
       $("btn-music-next").addEventListener("click", () => { if (!MUSIC.ready) musicInitPlayer(); else musicNext(); });
       $("btn-vol-down").addEventListener("click", () => musicSetVolume(MUSIC.volume - 10));
       $("btn-vol-up").addEventListener("click", () => musicSetVolume(MUSIC.volume + 10));
-      $("music-progress").addEventListener("click", (ev) => {
-        if (!MUSIC.ready || !MUSIC.player) return;
-        const r = $("music-progress").getBoundingClientRect();
-        if (!r.width) return;
-        const dur = MUSIC.player.getDuration();
-        if (dur > 0) MUSIC.player.seekTo(dur * ((ev.clientX - r.left) / r.width), true);
-      });
       setInterval(() => {
         if (!MUSIC.ready || !MUSIC.player || !MUSIC.playing) return;
         try {
@@ -2227,7 +2217,6 @@
           if (dur > 0) {
             $("music-elapsed").textContent = fmtMusicTime(cur);
             $("music-total").textContent = fmtMusicTime(dur);
-            $("music-progress-fill").style.width = (cur / dur * 100) + "%";
           }
         } catch (e) {}
       }, 500);

@@ -224,6 +224,7 @@
       .seg{ display:inline-flex; background:var(--wine-soft); border:1px solid var(--line); border-radius:10px; padding:4px; gap:4px; }
       .seg button{ border:0; background:transparent; color:var(--muted); border-radius:7px; padding:5px 14px; font-weight:700; min-height:36px; }
       .seg button.on{ background:var(--wine); color:#fff; }
+      .seg.wrap{ flex-wrap:wrap; }
       .bracket-round{ margin-bottom:14px; }
       .bracket-game{ display:flex; justify-content:space-between; gap:8px; padding:8px 10px; border:1px solid var(--line); border-radius:9px; margin-bottom:6px; background:#120a0d; font-size:.93rem; }
       .bracket-game b.win{ color:var(--gold2); }
@@ -690,7 +691,8 @@
             <div class="card">
               <h3 class="section-title" style="font-size:1.3rem;" id="hub-table-title">Seu grupo</h3>
               <div id="hub-table"></div>
-              <p class="faint" style="font-size:.86rem; margin:10px 0 0;" id="hub-table-note">Classificam-se o líder do grupo e os 2 melhores 2º colocados da liga. Desempate: saldo de pontos.</p>
+              <div class="seg wrap" id="hub-group-tabs" role="group" aria-label="Escolher qual grupo da NBA Cup ver" style="margin-top:12px;"></div>
+              <p class="faint" style="font-size:.86rem; margin:10px 0 0;" id="hub-table-note">Classificam-se o líder do grupo e os 2 melhores 2º colocados da liga. Desempate: saldo de pontos. Use as letras acima para ver a classificação de qualquer grupo.</p>
             </div>
             <div class="card">
               <h3 class="section-title" style="font-size:1.3rem;">Seus titulares + técnico</h3>
@@ -939,6 +941,13 @@
                 <button class="btn hidden" id="btn-room-hub" type="button">Continuar meu torneio</button>
               </div>
               <p class="faint" id="room-actions-note" style="margin:10px 0 0; font-size:.88rem;"></p>
+            </div>
+            <div class="card hidden" id="room-groups-card" style="margin-top:14px;">
+              <h3 class="section-title" style="font-size:1.3rem;">Grupos da NBA Cup</h3>
+              <p class="muted" style="margin:0 0 12px;">O sorteio dos grupos é <b>um só para a sala inteira</b>: cada time cai em um único grupo, igual em todos os aparelhos. Escolha a letra para ver qualquer grupo — a tabela atualiza em tempo real conforme cada jogador termina seus jogos.</p>
+              <div class="seg wrap" id="room-group-tabs" role="group" aria-label="Escolher qual grupo da NBA Cup ver"></div>
+              <div id="room-group-table" style="margin-top:12px;"></div>
+              <p class="faint" id="room-group-note" style="margin:10px 0 0; font-size:.88rem;"></p>
             </div>
           </div>
         </section>
@@ -1778,13 +1787,14 @@
           bracket: CAMP.bracket, champion: CAMP.champion, perfect: CAMP.perfect, startedAt: CAMP.startedAt,
           trophyAwarded: !!CAMP.trophyAwarded, rankingRecorded: !!CAMP.rankingRecorded, endReason: CAMP.endReason || null,
           coach: CAMP.myTeam.coach || null,
-          onlineRoom: CAMP.onlineRoom || null, onlineTeams: CAMP.onlineTeams || null
+          onlineRoom: CAMP.onlineRoom || null, onlineTeams: CAMP.onlineTeams || null,
+          onlineSeed: (CAMP.onlineSeed != null ? CAMP.onlineSeed : null), onlineKey: CAMP.onlineKey || null
         };
       }
       function deserializeCampaign(d) {
         if (!d || !d.picks) return null;
         const mine = { abbr: "YOU", name: userTeamName(), city: "Sua casa", isUser: true, players: d.picks, avgTop5: d.picks.reduce((s, p) => s + p.rating, 0) / 5, coach: d.coach || null, coachRating: d.coach ? d.coach.rating : null };
-        return { myTeam: mine, groups: d.groups, myGroup: d.myGroup, stage: d.stage, groupRound: d.groupRound, wins: d.wins, losses: d.losses, tourStats: d.tourStats || {}, userGames: d.userGames || [], bracket: d.bracket || null, champion: d.champion || null, perfect: d.perfect !== false, startedAt: d.startedAt || Date.now(), trophyAwarded: !!d.trophyAwarded, rankingRecorded: !!d.rankingRecorded, endReason: d.endReason || null, onlineRoom: d.onlineRoom || null, onlineTeams: d.onlineTeams || null, lastStats: null };
+        return { myTeam: mine, groups: d.groups, myGroup: d.myGroup, stage: d.stage, groupRound: d.groupRound, wins: d.wins, losses: d.losses, tourStats: d.tourStats || {}, userGames: d.userGames || [], bracket: d.bracket || null, champion: d.champion || null, perfect: d.perfect !== false, startedAt: d.startedAt || Date.now(), trophyAwarded: !!d.trophyAwarded, rankingRecorded: !!d.rankingRecorded, endReason: d.endReason || null, onlineRoom: d.onlineRoom || null, onlineTeams: d.onlineTeams || null, onlineSeed: (d.onlineSeed != null ? d.onlineSeed : null), onlineKey: d.onlineKey || null, lastStats: null };
       }
       /* ---- standings ---- */
       function groupStandings(g) {
@@ -1969,9 +1979,22 @@
         else { ref.sa = userScore; ref.sb = oppScore; }
         ref.played = true;
       }
+      /* ============ ALEATORIEDADE DETERMINÍSTICA (sala online) ============
+         No torneio da sala, os jogos que NÃO são jogados ao vivo por um
+         humano são simulados com uma semente fixa derivada da sala: o
+         mesmo confronto tem o MESMO placar em todos os aparelhos, não
+         importa quem simula nem em que ordem. É isso que mantém grupos,
+         pontos e saldo sincronizados entre celular e computador. */
+      function hashStr(s) { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+      function mulberry32(seed) { let a = seed >>> 0; return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+      function seededShuffle(arr, rng) { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+      function withSeededRandom(seedText, fn) { const orig = Math.random; Math.random = mulberry32(hashStr(seedText)); try { return fn(); } finally { Math.random = orig; } }
       function simNeutralMatch(ref) {
         const tA = teamByAbbr(ref.a), tB = teamByAbbr(ref.b);
-        const res = simGame(tA, tB, false);
+        const play = () => simGame(tA, tB, false);
+        const res = (CAMP && CAMP.onlineRoom && CAMP.onlineSeed != null)
+          ? withSeededRandom("jogo|" + CAMP.onlineSeed + "|" + ref.a + "|" + ref.b, play)
+          : play();
         ref.sa = res.sa; ref.sb = res.sb; ref.played = true;
         addTourStats(res.stats);
         return ref.sa > ref.sb ? ref.a : ref.b;
@@ -2078,6 +2101,23 @@
 
       /* ================= HUB ================= */
       let speedPref = "normal";
+      /* Seletor de grupos do hub: por padrão mostra o meu grupo, mas dá
+         pra escolher qualquer letra e ver como estão os adversários. */
+      let HUB_GROUP_SEL = null;
+      let HUB_FOR_STARTEDAT = null;
+      function renderHubGroup() {
+        if (!CAMP) return;
+        if (HUB_FOR_STARTEDAT !== CAMP.startedAt) { HUB_FOR_STARTEDAT = CAMP.startedAt; HUB_GROUP_SEL = null; }
+        const gi = (HUB_GROUP_SEL == null) ? CAMP.myGroup : Math.min(HUB_GROUP_SEL, CAMP.groups.length - 1);
+        HUB_GROUP_SEL = gi;
+        $("hub-table-title").textContent = CAMP.groups[gi].name + " · classificação" + (gi === CAMP.myGroup ? "" : "");
+        $("hub-table").innerHTML = standingsTableHTML(CAMP.groups[gi], true);
+        const tabs = $("hub-group-tabs");
+        if (tabs) {
+          tabs.innerHTML = CAMP.groups.map((g, i) => '<button type="button" data-g="' + i + '" class="' + (i === gi ? "on" : "") + '">' + "ABCDEF"[i] + "</button>").join("");
+          tabs.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { HUB_GROUP_SEL = +b.getAttribute("data-g"); renderHubGroup(); }));
+        }
+      }
       function bracketHTML() {
         if (!CAMP.bracket) return '<p class="muted">A chave aparece ao fim da fase de grupos.</p>';
         const line = (m) => {
@@ -2126,8 +2166,7 @@
         const p = winProb(CAMP.myTeam, opp);
         $("prob-w").style.width = p + "%"; $("prob-l").style.width = (100 - p) + "%";
         $("prob-wt").textContent = "Vitória " + p + "%"; $("prob-lt").textContent = "Derrota " + (100 - p) + "%";
-        $("hub-table-title").textContent = CAMP.groups[CAMP.myGroup].name + " · classificação";
-        $("hub-table").innerHTML = standingsTableHTML(CAMP.groups[CAMP.myGroup], true);
+        renderHubGroup();
         $("hub-starters").innerHTML = CAMP.myTeam.players.map((pl) =>
           '<div style="display:flex; align-items:center; gap:10px; padding:7px 0; border-top:1px dashed var(--line);">' + faceHTML(pl.name, "sm") +
           '<span style="flex:1;"><b>' + esc(pl.name) + '</b> <span class="faint">· ' + pl.pos + " · " + esc(TEAMS[pl.abbr].name) + '</span></span>' +
@@ -2689,6 +2728,7 @@
           ROOM = snap.data();
           const me = myMember();
           if (me && me.timeData) ROOM_MY_TEAM = me.timeData;
+          mergeRoomResultsIntoCamp();
           renderRoom();
           /* draft online em andamento: reserva nova de outro jogador
              atualiza a minha lista na hora (some do sorteio e quem já
@@ -2773,7 +2813,10 @@
           let prog = "";
           if (m.progresso) {
             const p = m.progresso;
-            prog = p.v + "V · " + p.d + "D · " + (p.etapa || "") + (p.campeao ? " · 🏆 CAMPEÃO DA SALA" : p.fim ? " · campanha encerrada" : " · jogando agora");
+            prog = p.v + "V · " + p.d + "D" +
+              (typeof p.grupo === "number" ? " · Grupo " + "ABCDEF"[p.grupo] : "") +
+              (typeof p.saldo === "number" ? " · saldo " + (p.saldo > 0 ? "+" : "") + p.saldo : "") +
+              " · " + (p.etapa || "") + (p.campeao ? " · 🏆 CAMPEÃO DA SALA" : p.fim ? " · campanha encerrada" : " · jogando agora");
           }
           const kick = (leader && ROOM.estado === "aguardando" && m.status === "aceito" && currentUser && m.email !== currentUser.email)
             ? '<button class="btn small ghost" data-kick="' + esc(m.email) + '" type="button">Remover</button>' : "";
@@ -2781,6 +2824,7 @@
             '<span class="minfo"><span class="mname">' + esc(m.nome) + "</span> " + badges.join(" ") + '<br /><span class="mteam">' + esc(m.time || "") + (prog ? " · " + esc(prog) : "") + "</span></span>" + kick + "</div>";
         }).join("") : '<p class="muted" style="margin:0;">Ninguém na sala ainda.</p>';
         $("room-members").querySelectorAll("[data-kick]").forEach((b) => b.addEventListener("click", () => kickMember(b.getAttribute("data-kick"))));
+        renderRoomGroups();
         const sCard = $("room-strength-card"), sSeg = $("room-strength-seg"), sText = $("room-strength-text");
         const showStrength = !!(me && me.status === "aceito" && ROOM.estado === "aguardando");
         sCard.classList.toggle("hidden", !showStrength);
@@ -2836,9 +2880,9 @@
           } else if (me.progresso && me.progresso.fim) {
             text.textContent = "Sua campanha na sala terminou: " + me.progresso.v + "V · " + me.progresso.d + "D" + (me.progresso.campeao ? " — você levantou a taça da sala! 🏆 O título já entrou no seu ranking." : ".") + " Acompanhe os outros jogadores até todo mundo terminar.";
           } else {
-            text.textContent = "O líder iniciou o torneio! Entre agora: seu time cai nos grupos da NBA Cup junto com os times dos outros jogadores da sala — o resto dos grupos é completado por times da NBA.";
+            text.textContent = "O líder iniciou o torneio! Entre agora: o sorteio dos grupos é um só para a sala inteira — você e os outros jogadores caem nos grupos sorteados (iguais em todos os aparelhos) e os demais lugares são dos times da NBA.";
             bPlay.classList.remove("hidden");
-            note.textContent = "Cada um joga os próprios jogos no próprio aparelho; os resultados aparecem aqui pra todo mundo, em tempo real. Se alguém abandonar no meio, o torneio dele é simulado até o fim pra sala não travar.";
+            note.textContent = "Cada um joga os próprios jogos no próprio aparelho; os resultados aparecem aqui pra todo mundo, em tempo real. No cartão \"Grupos da NBA Cup\", abaixo, dá pra escolher qualquer grupo e ver como estão os adversários.";
           }
         } else {
           title.textContent = "Torneio encerrado";
@@ -2901,8 +2945,10 @@
           await roomTransact((data) => {
             const prontos = (data.membros || []).filter((m) => m.status === "aceito" && m.pronto).length;
             if (data.estado !== "aguardando" || prontos < 2) return null;
-            /* torneio começou: o draft acabou, as reservas não servem mais */
-            return { estado: "jogando", iniciadoEm: Date.now(), draftClaims: {} };
+            /* torneio começou: o draft acabou, as reservas não servem mais.
+               A semente do sorteio é gravada AQUI, uma única vez: a partir
+               dela todos os aparelhos montam exatamente os mesmos grupos. */
+            return { estado: "jogando", iniciadoEm: Date.now(), draftClaims: {}, sorteioSeed: Date.now() * 1000 + Math.floor(Math.random() * 1000) };
           });
           toast("Torneio iniciado! Cada jogador entra pelo botão \"Jogar meu torneio\" na sala.");
         } catch (e) { setRoomMsg(roomError(e)); }
@@ -2926,32 +2972,82 @@
         const players = td.picks.map((p) => Object.assign({}, p, { form: 0 }));
         return { abbr: key, name: m.time || ("Time de " + firstName(m.nome)), city: "Sala online", isUser: false, players: players, avgTop5: players.reduce((s, p) => s + p.rating, 0) / players.length, coach: td.coach || null, coachRating: td.coach ? td.coach.rating : null, coachName: td.coach ? td.coach.name : null, logoId: m.logo || TEAM_LOGOS[0].id, ownerName: m.nome };
       }
-      function injectRoomTeams(camp, others) {
-        camp.onlineTeams = {};
-        others.forEach((o) => { camp.onlineTeams[o.key] = o.team; });
-        const targets = [camp.myGroup];
-        for (let gi = 0; gi < 6; gi++) if (gi !== camp.myGroup) targets.push(gi);
-        others.forEach((o, i) => {
-          const g = camp.groups[targets[i % targets.length]];
-          const idx = g.members.findIndex((a) => a !== "YOU" && !camp.onlineTeams[a]);
-          if (idx < 0) return;
-          const old = g.members[idx];
-          g.members[idx] = o.key;
-          g.fixtures.forEach((f) => { if (f.a === old) f.a = o.key; if (f.b === old) f.b = o.key; });
-        });
+      /* Jogadores que entraram no torneio da sala (time pronto). A lista é
+         ordenada por e-mail para ser IDÊNTICA em todos os aparelhos — é
+         dessa ordem que saem as chaves estáveis "H1", "H2", ... de cada
+         time humano, iguais no celular e no computador de todo mundo. */
+      function roomReadyMembers() {
+        const all = (ROOM && ROOM.membros) || [];
+        const started = !!(ROOM && ROOM.estado !== "aguardando");
+        return all.filter((m) => m.pronto && m.timeData && (started ? m.status !== "recusado" : m.status === "aceito"))
+          .slice().sort((a, b) => (a.email < b.email ? -1 : a.email > b.email ? 1 : 0));
+      }
+      function roomHumanKey(email) {
+        const i = roomReadyMembers().findIndex((m) => m.email === email);
+        return i >= 0 ? "H" + (i + 1) : null;
+      }
+      function roomSeed() {
+        if (!ROOM) return 0;
+        return (ROOM.sorteioSeed != null) ? ROOM.sorteioSeed : hashStr(ROOM_CODE + "|" + (ROOM.iniciadoEm || 0));
+      }
+      /* SORTEIO ÚNICO DA SALA: derivado só da semente gravada pelo líder e
+         da lista de jogadores prontos. Devolve os 6 grupos com as chaves
+         estáveis (H1..Hn pros humanos, sigla pros times da NBA) — cada
+         time humano cai em UM grupo só, o mesmo em todos os aparelhos. */
+      function buildRoomDraw(seed, humans) {
+        const rng = mulberry32(hashStr("sorteio|" + seed));
+        const keys = seededShuffle(TEAM_ABBRS, rng);
+        const positions = seededShuffle(keys.map((_, i) => i), rng);
+        humans.forEach((h, i) => { keys[positions[i]] = h.key; });
+        const groups = [];
+        for (let gi = 0; gi < 6; gi++) {
+          const members = keys.slice(gi * 5, gi * 5 + 5);
+          const fixtures = [];
+          for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++)
+            fixtures.push({ a: members[i], b: members[j], played: false, sa: 0, sb: 0 });
+          groups.push({ name: "Grupo " + "ABCDEF"[gi], members, fixtures: seededShuffle(fixtures, rng) });
+        }
+        return groups;
+      }
+      /* Monta a MINHA campanha a partir do sorteio único: a estrutura é a
+         da sala inteira; só na minha cópia o meu time aparece como "YOU". */
+      function createOnlineCampaign(seed) {
+        const humans = roomReadyMembers().map((m, i) => ({ key: "H" + (i + 1), member: m }));
+        const myKey = roomHumanKey(currentUser.email);
+        const me = humans.find((h) => h.key === myKey);
+        if (!me) return null;
+        const td = me.member.timeData;
+        const queues = { G: [], F: [], C: [] };
+        td.picks.forEach((p) => queues[p.pos].push(Object.assign({}, p, { form: 0 })));
+        const ordered = SLOT_ORDER.map((pos) => queues[pos].shift()).filter(Boolean);
+        const mine = { abbr: "YOU", name: teamName(), city: "Sua casa", isUser: true, players: ordered, avgTop5: ordered.reduce((s, p) => s + p.rating, 0) / ordered.length, coach: td.coach || null, coachRating: td.coach ? td.coach.rating : null };
+        const swap = (k) => (k === myKey ? "YOU" : k);
+        const groups = buildRoomDraw(seed, humans).map((g) => ({
+          name: g.name,
+          members: g.members.map(swap),
+          fixtures: g.fixtures.map((f) => ({ a: swap(f.a), b: swap(f.b), played: false, sa: 0, sb: 0 }))
+        }));
+        const onlineTeams = {};
+        humans.forEach((h) => { if (h.key !== myKey) onlineTeams[h.key] = humanTeamFrom(h.member, h.key); });
+        const camp = {
+          myTeam: mine, groups, myGroup: groups.findIndex((g) => g.members.includes("YOU")),
+          stage: "group", groupRound: 0, wins: 0, losses: 0, tourStats: {}, userGames: [],
+          bracket: null, champion: null, perfect: true, startedAt: Date.now(),
+          onlineRoom: ROOM_CODE, onlineSeed: seed, onlineKey: myKey, onlineHide: roomHideStrengths()
+        };
+        return { camp, onlineTeams };
       }
       function startOnlinePlay() {
         if (!ROOM || !ROOM_MY_TEAM) { toast("Monte seu time na sala primeiro."); return; }
-        const others = (ROOM.membros || []).filter((m) => m.status === "aceito" && m.pronto && m.timeData && m.email !== currentUser.email)
-          .map((m, i) => ({ key: "H" + (i + 1), team: humanTeamFrom(m, "H" + (i + 1)) }));
-        CAMP = createCampaign(ROOM_MY_TEAM.picks.map((p) => Object.assign({}, p, { form: 0 })), ROOM_MY_TEAM.coach);
-        CAMP.onlineRoom = ROOM_CODE;
-        CAMP.onlineHide = roomHideStrengths();
-        injectRoomTeams(CAMP, others);
+        const built = createOnlineCampaign(roomSeed());
+        if (!built) { toast("Não foi possível montar o sorteio da sala. Tente de novo."); return; }
+        CAMP = built.camp;
+        CAMP.onlineTeams = built.onlineTeams;
+        HUB_GROUP_SEL = null;
         saveCampaign();
         publishRoomProgress();
         openHub();
-        toast("Torneio da sala no ar! Os times dos outros jogadores estão espalhados pelos grupos.");
+        toast("Torneio da sala no ar! O sorteio dos grupos é o mesmo para todo mundo.");
       }
       function publishRoomProgress() {
         if (!db || !CAMP || !CAMP.onlineRoom || !currentUser) return;
@@ -2962,6 +3058,22 @@
           etapa: fim ? (CAMP.endReason === "champion" ? "Campeão" : CAMP.endReason === "final" ? "Vice-campeão" : CAMP.endReason === "sf" ? "Caiu na semifinal" : CAMP.endReason === "qf" ? "Caiu nas quartas" : "Caiu nos grupos") : stageLabel(CAMP),
           fim: fim, campeao: CAMP.champion === "YOU", vice: CAMP.endReason === "final"
         };
+        /* Sincronização de verdade: publico também o meu grupo, meu saldo,
+           a tabela completa do meu grupo e os placares REAIS dos meus
+           jogos (com as chaves estáveis da sala). É com isso que o
+           aparelho dos outros mostra os meus números certos — e o meu
+           mostra os deles. */
+        const myKey = CAMP.onlineKey || "YOU";
+        const myStandingRows = groupStandings(CAMP.groups[CAMP.myGroup]);
+        const myRow = myStandingRows.find((r) => r.abbr === "YOU");
+        prog.grupo = CAMP.myGroup;
+        prog.saldo = myRow ? myRow.diff : 0;
+        prog.grupoTabela = myStandingRows.map((r) => ({ k: r.abbr === "YOU" ? myKey : r.abbr, w: r.w, l: r.l, d: r.diff }));
+        prog.resultados = [];
+        CAMP.groups[CAMP.myGroup].fixtures.forEach((f) => {
+          if (f.played && (f.a === "YOU" || f.b === "YOU"))
+            prog.resultados.push({ g: CAMP.myGroup, a: f.a === "YOU" ? myKey : f.a, b: f.b === "YOU" ? myKey : f.b, sa: f.sa, sb: f.sb });
+        });
         db.runTransaction(async (tx) => {
           const ref = roomDoc(code);
           const snap = await tx.get(ref);
@@ -2975,6 +3087,89 @@
           }
           tx.update(ref, patch);
         }).catch(() => { /* progresso tenta de novo no proximo jogo */ });
+      }
+      /* Aplica no MEU torneio os placares REAIS que os outros jogadores já
+         publicaram: o jogo de outro humano que eu tinha simulado aqui
+         passa a valer o resultado de verdade, igual nos dois aparelhos.
+         Jogo MEU (contra quem for) nunca é sobrescrito — quem manda no
+         meu placar é o meu aparelho. */
+      function mergeRoomResultsIntoCamp() {
+        if (!CAMP || !CAMP.onlineRoom || CAMP.onlineRoom !== ROOM_CODE || !ROOM || !currentUser) return;
+        let changed = false;
+        (ROOM.membros || []).forEach((m) => {
+          if (!m.progresso || !m.progresso.resultados || m.email === currentUser.email) return;
+          m.progresso.resultados.forEach((r) => {
+            const g = CAMP.groups[r.g];
+            if (!g) return;
+            const a = r.a === CAMP.onlineKey ? "YOU" : r.a;
+            const b = r.b === CAMP.onlineKey ? "YOU" : r.b;
+            const f = g.fixtures.find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+            if (!f || f.a === "YOU" || f.b === "YOU") return;
+            const sa = (f.a === a) ? r.sa : r.sb;
+            const sb = (f.a === a) ? r.sb : r.sa;
+            if (!f.played || f.sa !== sa || f.sb !== sb) { f.sa = sa; f.sb = sb; f.played = true; changed = true; }
+          });
+        });
+        if (changed) saveCampaign();
+      }
+      /* ============ GRUPOS DA NBA CUP NA SALA ============
+         Qualquer jogador escolhe a letra e vê a tabela daquele grupo.
+         A fonte é o sorteio único + a tabela que o dono de cada grupo
+         publica a cada jogo — por isso bate em todos os aparelhos. */
+      let ROOM_GROUP_SEL = null;
+      function roomGroupTableHTML(gi) {
+        const humans = roomReadyMembers().map((m, i) => ({ key: "H" + (i + 1), member: m }));
+        const byKey = {};
+        humans.forEach((h) => byKey[h.key] = h.member);
+        const g = buildRoomDraw(roomSeed(), humans)[gi];
+        if (!g) return { html: "", note: "" };
+        let rows = null, note = "";
+        const owner = humans.find((h) => h.member.progresso && h.member.progresso.grupo === gi && h.member.progresso.grupoTabela);
+        if (owner) {
+          rows = owner.member.progresso.grupoTabela.map((r) => ({ k: r.k, w: r.w, l: r.l, d: r.d }));
+          note = "Tabela do grupo de " + (owner.member.time || ("Time de " + firstName(owner.member.nome))) + ", atualizada a cada jogo dele.";
+        } else {
+          const results = {};
+          humans.forEach((h) => {
+            const p = h.member.progresso;
+            if (p && p.resultados) p.resultados.forEach((r) => { if (r.g === gi) results[r.a + "|" + r.b] = r; });
+          });
+          const map = {};
+          g.members.forEach((k) => map[k] = { k, w: 0, l: 0, d: 0, pf: 0 });
+          g.fixtures.forEach((f) => {
+            const r = results[f.a + "|" + f.b] || (results[f.b + "|" + f.a] ? { a: f.b, b: f.a, sa: results[f.b + "|" + f.a].sb, sb: results[f.b + "|" + f.a].sa } : null);
+            if (!r) return;
+            map[f.a].pf += r.sa; map[f.b].pf += r.sb;
+            map[f.a].d += r.sa - r.sb; map[f.b].d += r.sb - r.sa;
+            if (r.sa > r.sb) { map[f.a].w++; map[f.b].l++; } else { map[f.b].w++; map[f.a].l++; }
+          });
+          rows = Object.values(map).sort((x, y) => (y.w - x.w) || (y.d - x.d) || (y.pf - x.pf));
+          const hasHuman = g.members.some((k) => byKey[k]);
+          note = hasHuman ? "Os jogos aparecem aqui conforme os jogadores deste grupo forem jogando." : "Nenhum jogador da sala caiu neste grupo — os times da NBA decidem entre eles.";
+        }
+        const nameOf = (k) => byKey[k] ? (byKey[k].time || ("Time de " + firstName(byKey[k].nome))) : TEAMS[k].name;
+        const logoOf = (k) => byKey[k] ? teamBadgeHTML("sm", byKey[k].logo) : logoHTML(k);
+        const html = '<table class="stand"><thead><tr><th>#</th><th>Time</th><th class="num">V</th><th class="num">D</th><th class="num">Saldo</th></tr></thead><tbody>' +
+          rows.map((r, i) => {
+            const isMe = byKey[r.k] && currentUser && byKey[r.k].email === currentUser.email;
+            return '<tr class="' + (isMe ? "me" : "") + (i === 0 ? " cut" : "") + '"><td>' + (i + 1) + "</td><td>" + logoOf(r.k) + (isMe ? "<b>" + esc(nameOf(r.k)) + "</b>" : esc(nameOf(r.k))) + '</td><td class="num">' + r.w + '</td><td class="num">' + r.l + '</td><td class="num">' + (r.d > 0 ? "+" : "") + r.d + "</td></tr>";
+          }).join("") + "</tbody></table>";
+        return { html, note };
+      }
+      function renderRoomGroups() {
+        const card = $("room-groups-card");
+        if (!card || !ROOM) return;
+        const show = ROOM.estado !== "aguardando" && roomReadyMembers().length >= 2;
+        card.classList.toggle("hidden", !show);
+        if (!show) return;
+        const me = myMember();
+        if (ROOM_GROUP_SEL == null) ROOM_GROUP_SEL = (me && me.progresso && typeof me.progresso.grupo === "number") ? me.progresso.grupo : 0;
+        const tabs = $("room-group-tabs");
+        tabs.innerHTML = "ABCDEF".split("").map((L, gi) => '<button type="button" data-g="' + gi + '" class="' + (gi === ROOM_GROUP_SEL ? "on" : "") + '">' + L + "</button>").join("");
+        tabs.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { ROOM_GROUP_SEL = +b.getAttribute("data-g"); renderRoomGroups(); }));
+        const out = roomGroupTableHTML(ROOM_GROUP_SEL);
+        $("room-group-table").innerHTML = out.html;
+        $("room-group-note").textContent = out.note;
       }
       $("btn-online-create").addEventListener("click", createRoom);
       $("btn-online-join-open").addEventListener("click", () => {

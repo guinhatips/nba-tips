@@ -2249,7 +2249,8 @@
         }
         $("hub-opp-logo").innerHTML = logoHTML(match.oppAbbr, true);
         $("hub-opp").textContent = opp.name;
-        $("hub-opp-where").textContent = "de " + opp.city + " · Média " + teamStrength(opp).toFixed(1).replace(".", ",");
+        const oppStar = opp.players && opp.players.length ? opp.players.slice().sort((a, b) => b.rating - a.rating)[0] : null;
+        $("hub-opp-where").textContent = (oppStar ? "★ " + oppStar.name + " · " : "") + "Média " + teamStrength(opp).toFixed(1).replace(".", ",");
         $("hub-venue").innerHTML = venueHTML(match);
         const p = winProb(CAMP.myTeam, opp);
         $("prob-w").style.width = p + "%"; $("prob-l").style.width = (100 - p) + "%";

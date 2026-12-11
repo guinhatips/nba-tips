@@ -4293,9 +4293,39 @@
           const f = list.filter((s) => s.name !== prev);
           return f.length ? f : list;
         };
+        /* TRAVA DE PLAYOFFS (MVP e Técnico do Ano), como na NBA
+           real: só disputa quem levou o time AOS PLAYOFFS — os
+           seeds 1 a 6 de cada conferência MAIS os dois classificados
+           que saíram do play-in. Técnico/jogador de time que caiu
+           no play-in (ou nem chegou lá) não vence o prêmio e nem
+           entra na lista de candidatos. A fonte da verdade é a
+           primeira rodada já montada (séries R1): quem está nela
+           está nos playoffs, tenha vindo direto ou pelo play-in.
+           Sem séries R1 (save antigo), reconstrói pelo play-in:
+           seeds 1-6 + vencedores do jogo 7ºx8º e do jogo final */
+        const crSeed = {};
+        ["East", "West"].forEach((conf) => crStandings(conf).forEach((row, i) => { crSeed[row.abbr] = { seed: i + 1, conf }; }));
+        const playoffTeams = new Set();
+        (CAREER.series || []).filter((s) => s.round === "R1").forEach((s) => { playoffTeams.add(s.a); playoffTeams.add(s.b); });
+        if (!playoffTeams.size) {
+          ["East", "West"].forEach((conf) => {
+            const pi = CAREER.playin && CAREER.playin[conf];
+            if (pi && pi.seeds) {
+              pi.seeds.slice(0, 6).forEach((a) => playoffTeams.add(a));
+              if (pi.g1 && pi.g1.winner) playoffTeams.add(pi.g1.winner);
+              if (pi.g3 && pi.g3.winner) playoffTeams.add(pi.g3.winner);
+            } else {
+              crStandings(conf).slice(0, 6).forEach((row) => playoffTeams.add(row.abbr));
+            }
+          });
+        }
+        const inPlayoffs = (abbr) => playoffTeams.has(abbr);
         const mvpScore = (s) => pg(s, "pts") + 0.7 * pg(s, "reb") + 1.1 * pg(s, "ast") + 0.9 * (pg(s, "stl") + pg(s, "blk")) + teamWinPct(s.abbr) * 4;
         const awards = [];
-        awards.push({ key: "mvp", title: "MVP", sub: "Jogador Mais Valioso", list: top(noRepeat(arr.filter((s) => s.gp >= 41), "mvp"), mvpScore), line: (s) => crF1(pg(s, "pts")) + " pts · " + crF1(pg(s, "reb")) + " reb · " + crF1(pg(s, "ast")) + " ast por jogo" });
+        /* MVP: mesma trava — na NBA real o MVP é de time de
+           playoffs, quase sempre um dos primeiros colocados;
+           estrela de time eliminado não entra nem na lista */
+        awards.push({ key: "mvp", title: "MVP", sub: "Jogador Mais Valioso (só jogador de time classificado aos playoffs disputa)", list: top(noRepeat(arr.filter((s) => s.gp >= 41 && inPlayoffs(s.abbr)), "mvp"), mvpScore), line: (s) => crF1(pg(s, "pts")) + " pts · " + crF1(pg(s, "reb")) + " reb · " + crF1(pg(s, "ast")) + " ast por jogo" + (crSeed[s.abbr] ? " · time " + crSeed[s.abbr].seed + "º do " + CR_CONF_NAME[crSeed[s.abbr].conf] + " (playoffs)" : "") });
         awards.push({ key: "dpoy", title: "Defensor do Ano", sub: "Melhor defensor da temporada", list: top(noRepeat(arr.filter((s) => s.gp >= 41), "dpoy"), (s) => pg(s, "stl") * 1.2 + pg(s, "blk") * 1.4 + pg(s, "reb") * 0.15), line: (s) => crF1(pg(s, "stl")) + " roubos · " + crF1(pg(s, "blk")) + " tocos por jogo" });
         awards.push({ key: "mip", title: "MIP", sub: "Quem mais evoluiu sobre a própria média real", list: top(noRepeat(arr.filter((s) => s.gp >= 41 && s.basePts > 0 && pg(s, "pts") >= 10), "mip"), (s) => pg(s, "pts") - s.basePts), line: (s) => crF1(pg(s, "pts")) + " pts por jogo na carreira (média real: " + crF1(s.basePts) + ")" });
         /* Novato do Ano: só novato DE VERDADE disputa — a classe que
@@ -4347,15 +4377,49 @@
            temporada, em vez de ser o Duren toda vez */
         awards.push({ key: "sixth", title: "Sexto Homem", sub: "Melhor jogador vindo do banco (só reservas disputam)", list: top(noRepeat(sixthPool, "sixth"), voteSwing((s) => pg(s, "pts") + 0.15 * pg(s, "reb") + 0.2 * pg(s, "ast") + teamWinPct(s.abbr) * 1.0)), line: (s) => crF1(pg(s, "pts")) + " pts · " + crF1(pg(s, "reb")) + " reb · " + crF1(pg(s, "ast")) + " ast por jogo saindo do banco" });
         awards.push({ key: "clutch", title: "Jogador Decisivo", sub: "Maior produção em jogos decididos por até 5 pontos", list: top(noRepeat(arr.filter((s) => s.clutchGp >= 8), "clutch"), (s) => s.clutchPts / s.clutchGp), line: (s) => crF1(s.clutchPts / s.clutchGp) + " pts por jogo apertado (" + s.clutchGp + " jogos)" });
-        /* Técnico do Ano: vitórias acima do esperado pela força do elenco */
-        const ranked = TEAM_ABBRS.concat(["YOU"]).map((a) => ({ abbr: a, str: a === "YOU" ? CAREER.myTeam.avgTop5 : TEAMS[a].avgTop5 })).sort((x, y) => y.str - x.str);
-        const coachList = ranked.map((t, i) => {
+        /* Técnico do Ano, como na votação real da NBA: primeiro, a
+           TRAVA DE PLAYOFFS acima — só disputa técnico de time
+           CLASSIFICADO AOS PLAYOFFS (seeds 1 a 6 mais os que
+           passaram pelo play-in). Técnico de time que caiu no
+           play-in está fora da lista, por maior que seja a
+           surpresa: a trava anterior (top 10, "ao menos play-in")
+           ainda deixava um seed 8 eliminado aparecer entre os
+           candidatos. Foi o erro original que o Guinha viu: o
+           prêmio era só "vitórias acima do esperado", com o
+           esperado do elenco mais fraco em ~7 vitórias, então o
+           Jordan Ott venceu com o Phoenix em 14º do Oeste (32-50,
+           fora até do play-in), na frente do técnico do Minnesota
+           de 62 vitórias.
+           Dentro da trava, a votação mistura três coisas, como a
+           de verdade:
+           1) a campanha (vitórias) — quem ganha muito larga na frente;
+           2) a posição na conferência (1º lugar pesa bem mais que
+              vaga vinda do play-in);
+           3) as vitórias acima do esperado pelo nível do elenco
+              (força do quinteto + bônus do técnico, comparada à média
+              da liga, com esperado realista entre 24 e 58 vitórias) —
+              é o que faz um time-surpresa de playoffs, tipo o
+              Sacramento do Mike Brown, poder passar um favorito.
+           O "acima do esperado" tem teto: milagre de time que
+           entrou pelo play-in não passa campanha de elite de 60
+           vitórias */
+        const coyTeams = TEAM_ABBRS.concat(["YOU"]).map((a) => {
+          const str = (a === "YOU" ? CAREER.myTeam.avgTop5 : TEAMS[a].avgTop5) +
+            coachBonus(a === "YOU" ? CAREER.myTeam : { coachRating: COACHES[a] ? COACHES[a].rating : null });
+          return { abbr: a, str };
+        });
+        const coyMeanStr = coyTeams.reduce((s, t) => s + t.str, 0) / coyTeams.length;
+        const coySeedBonus = { 1: 10, 2: 8, 3: 6.5, 4: 5, 5: 4, 6: 3, 7: 2, 8: 1.5, 9: 1, 10: 0.5 };
+        const coachList = coyTeams.map((t) => {
           const r = CAREER.records[t.abbr];
-          const expected = 74 - i * 2.3;
-          const coachName = t.abbr === "YOU" ? (CAREER.myTeam.coach ? CAREER.myTeam.coach.name : coachName()) : (COACHES[t.abbr] ? COACHES[t.abbr].nome : "—");
-          return { name: coachName, abbr: t.abbr, team: crTeamName(t.abbr), wins: r.w, over: r.w - expected, coach: true };
-        }).sort((a, b) => b.over - a.over);
-        awards.push({ key: "coy", title: "Técnico do Ano", sub: "Mais vitórias acima do esperado pelo elenco", list: noRepeat(coachList, "coy").slice(0, 4), line: (s) => s.wins + " vitórias com " + esc(s.team) });
+          const pos = crSeed[t.abbr] || { seed: 99, conf: crConfOf(t.abbr) };
+          const expected = Math.max(24, Math.min(58, 41 + (t.str - coyMeanStr) * 4.5));
+          const over = r.w - expected;
+          const cName = t.abbr === "YOU" ? (CAREER.myTeam.coach ? CAREER.myTeam.coach.name : coachName()) : (COACHES[t.abbr] ? COACHES[t.abbr].nome : "—");
+          const score = r.w * 0.62 + (coySeedBonus[pos.seed] || 0) + Math.max(-8, Math.min(11, over)) * 1.45;
+          return { name: cName, abbr: t.abbr, team: crTeamName(t.abbr), wins: r.w, losses: r.l, seed: pos.seed, conf: pos.conf, expected, over, score, coach: true };
+        }).filter((c) => inPlayoffs(c.abbr)).sort((a, b) => b.score - a.score);
+        awards.push({ key: "coy", title: "Técnico do Ano", sub: "Melhor campanha entre os classificados aos playoffs: vitórias, posição na conferência e desempenho acima do esperado pelo elenco (só técnico de time que foi aos playoffs disputa)", list: noRepeat(coachList, "coy").slice(0, 4), line: (s) => s.wins + "V · " + s.losses + "D · " + s.seed + "º do " + CR_CONF_NAME[s.conf] + " (" + (s.seed <= 6 ? "playoffs" : "playoffs via play-in") + ") · esperado pelo elenco: ~" + Math.round(s.expected) + "V" });
         /* MVP das Finais: estatísticas só da série final, no time campeão */
         const finArr = Object.values(finalSeries.stats || {}).filter((s) => s.abbr === CAREER.champion && s.gp > 0);
         const fmvpList = top(noRepeat(finArr, "fmvp"), (s) => pg(s, "pts") + 0.7 * pg(s, "reb") + 1.0 * pg(s, "ast"), 4);

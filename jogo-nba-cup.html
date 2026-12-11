@@ -1075,13 +1075,26 @@
       }
       function faceHTML(name, size) {
         const slug = photoSlug(name);
-        const uri = PHOTO_DATA[slug];
+        let uri = PHOTO_DATA[slug];
+        if (!uri) {
+          /* quem aparece aqui pode ser um técnico (ex.: vencedor de
+             Técnico do Ano): a foto dele mora no mapa de técnicos,
+             identificado pelo time que ele comanda */
+          const cab = Object.keys(COACHES).find((a) => COACHES[a].nome === name);
+          if (cab) uri = COACH_PHOTO_DATA[cab];
+        }
         return '<span class="face ' + (size || "md") + '"><span class="face-init">' + esc(initials(name)) + '</span>' +
           (uri ? '<img src="' + uri + '" alt="Foto de ' + esc(name) + '" loading="lazy" onerror="this.remove();" />' : '') + '</span>';
       }
       function coachFaceHTML(coach, size) {
-        const uri = coach && coach.abbr ? COACH_PHOTO_DATA[coach.abbr] : null;
         const nm = coach ? (coach.name || coach.nome) : "Técnico";
+        let ab = coach && coach.abbr;
+        if (!ab && coach) {
+          /* saves antigos podem guardar o técnico sem o time: resolve
+             o time pelo nome dele na base de técnicos */
+          ab = Object.keys(COACHES).find((a) => COACHES[a].nome === nm);
+        }
+        const uri = ab ? COACH_PHOTO_DATA[ab] : null;
         return '<span class="face ' + (size || "md") + '"><span class="face-init">' + esc(initials(nm)) + '</span>' +
           (uri ? '<img src="' + uri + '" alt="Foto de ' + esc(nm) + '" loading="lazy" onerror="this.remove();" />' : '') + '</span>';
       }
@@ -3671,13 +3684,18 @@
         const out = {};
         const margin = Math.abs(res.sa - res.sb);
         [[teamA, res.sa], [teamB, res.sb]].forEach(([team]) => {
+          /* titulares de verdade: os 5 de maior minutagem real do elenco
+             na base — é isso que separa titular de reserva para o prêmio
+             de Sexto Homem (o time do usuário tem só os 5 titulares do
+             draft, então ninguém dele é reserva) */
+          const starters = new Set(team.players.slice().sort((x, y) => (y.min || 0) - (x.min || 0)).slice(0, 5).map((p) => p.name));
           const rot = rotationOf(team);
           rot.forEach((pl, idx) => {
             const s = res.stats[team.abbr + "|" + pl.name];
             if (!s) return;
             let stl = (Math.random() < 0.42 ? 1 : 0) + (Math.random() < 0.16 ? 1 : 0) + (pl.rating >= 88 && Math.random() < 0.25 ? 1 : 0);
             let blk = (Math.random() < (pl.pos === "C" ? 0.52 : pl.pos === "F" ? 0.28 : 0.10) ? 1 : 0) + (pl.pos === "C" && Math.random() < 0.22 ? 1 : 0);
-            out[team.abbr + "|" + pl.name] = { name: pl.name, abbr: team.abbr, teamName: team.name, pts: s.pts || 0, reb: s.reb || 0, ast: s.ast || 0, tpm: s.tpm || 0, stl, blk, bench: idx >= 5, basePts: pl.pts || 0, baseGames: pl.games || 0, close: margin <= 5 };
+            out[team.abbr + "|" + pl.name] = { name: pl.name, abbr: team.abbr, teamName: team.name, pts: s.pts || 0, reb: s.reb || 0, ast: s.ast || 0, tpm: s.tpm || 0, stl, blk, bench: idx >= 5, starter: starters.has(pl.name), basePts: pl.pts || 0, baseGames: pl.games || 0, close: margin <= 5 };
           });
         });
         return out;
@@ -3685,7 +3703,7 @@
       function crAddStats(target, aug) {
         Object.keys(aug).forEach((k) => {
           const s = aug[k];
-          if (!target[k]) target[k] = { name: s.name, abbr: s.abbr, team: s.teamName, pts: 0, reb: 0, ast: 0, tpm: 0, stl: 0, blk: 0, gp: 0, benchGp: 0, clutchPts: 0, clutchGp: 0, basePts: s.basePts, baseGames: s.baseGames };
+          if (!target[k]) target[k] = { name: s.name, abbr: s.abbr, team: s.teamName, pts: 0, reb: 0, ast: 0, tpm: 0, stl: 0, blk: 0, gp: 0, benchGp: 0, clutchPts: 0, clutchGp: 0, basePts: s.basePts, baseGames: s.baseGames, starter: s.starter === true };
           const t = target[k];
           t.pts += s.pts; t.reb += s.reb; t.ast += s.ast; t.tpm += s.tpm; t.stl += s.stl; t.blk += s.blk; t.gp += 1;
           if (s.bench) t.benchGp += 1;
@@ -4004,7 +4022,16 @@
         let royPool = arr.filter((s) => s.gp >= 30 && s.baseGames > 0 && s.baseGames <= 12);
         if (royPool.length < 3) royPool = arr.filter((s) => s.gp >= 30 && s.baseGames > 0 && s.baseGames <= 22);
         awards.push({ key: "roy", title: "Novato do Ano", sub: "Melhor entre os jogadores com menos jogos na base", list: top(royPool, (s) => pg(s, "pts") + 0.6 * pg(s, "reb") + 0.9 * pg(s, "ast")), line: (s) => crF1(pg(s, "pts")) + " pts · " + crF1(pg(s, "reb")) + " reb · " + crF1(pg(s, "ast")) + " ast por jogo" });
-        awards.push({ key: "sixth", title: "Sexto Homem", sub: "Melhor jogador vindo do banco", list: top(arr.filter((s) => s.gp >= 41 && s.benchGp >= s.gp * 0.6), (s) => pg(s, "pts") + 0.5 * pg(s, "reb") + 0.7 * pg(s, "ast")), line: (s) => crF1(pg(s, "pts")) + " pts · " + crF1(pg(s, "reb")) + " reb · " + crF1(pg(s, "ast")) + " ast por jogo saindo do banco" });
+        /* Sexto Homem: SÓ reserva de verdade pode ganhar — quem é
+           titular do seu time está fora da disputa, como na NBA.
+           Titular = um dos 5 de maior minutagem real do elenco (campo
+           starter, gravado a cada jogo). Em saves antigos sem esse
+           campo, vale o critério anterior de jogos vindos do banco. */
+        const isBench = (s) => s.starter !== undefined ? s.starter === false : (s.benchGp >= s.gp * 0.6);
+        let sixthPool = arr.filter((s) => s.gp >= 41 && isBench(s));
+        if (sixthPool.length < 3) sixthPool = arr.filter((s) => s.gp >= 20 && isBench(s));
+        if (!sixthPool.length) sixthPool = arr.filter(isBench);
+        awards.push({ key: "sixth", title: "Sexto Homem", sub: "Melhor jogador vindo do banco (só reservas disputam)", list: top(sixthPool, (s) => pg(s, "pts") + 0.5 * pg(s, "reb") + 0.7 * pg(s, "ast")), line: (s) => crF1(pg(s, "pts")) + " pts · " + crF1(pg(s, "reb")) + " reb · " + crF1(pg(s, "ast")) + " ast por jogo saindo do banco" });
         awards.push({ key: "clutch", title: "Jogador Decisivo", sub: "Maior produção em jogos decididos por até 5 pontos", list: top(arr.filter((s) => s.clutchGp >= 8), (s) => s.clutchPts / s.clutchGp), line: (s) => crF1(s.clutchPts / s.clutchGp) + " pts por jogo apertado (" + s.clutchGp + " jogos)" });
         /* Técnico do Ano: vitórias acima do esperado pela força do elenco */
         const ranked = TEAM_ABBRS.concat(["YOU"]).map((a) => ({ abbr: a, str: a === "YOU" ? CAREER.myTeam.avgTop5 : TEAMS[a].avgTop5 })).sort((x, y) => y.str - x.str);
@@ -4215,8 +4242,30 @@
       }
       function crRenderPlayoffs() {
         const roundNames = { R1: "Quartas de conferência", CSF: "Semifinais de conferência", CF: "Finais de conferência", F: "Finais da NBA" };
-        let html = '<div class="card"><h3 class="section-title" style="font-size:1.3rem;">Playoffs · ' + roundNames[CAREER.poRound] + '</h3>' +
-          '<p class="muted" style="margin:0 0 14px;">Séries em melhor de 7: quem vencer 4 jogos avança. O mando de quadra é do time de melhor campanha na temporada regular, no formato 2-2-1-1-1: jogos 1, 2, 5 e 7 na casa dele e jogos 3, 4 e 6 na casa do adversário — inclusive nas Finais, que não são em quadra neutra. Jogue as séries do seu time jogo a jogo ou simule o restante.</p>';
+        let html = "";
+        /* cartão de destaque da série do usuário, no MESMO padrão do
+           cartão de próximo jogo da temporada regular — ele aparece em
+           TODAS as fases (quartas, semifinais, finais de conferência e
+           Finais da NBA), sempre com o botão de jogar jogo a jogo */
+        const us = CAREER.series.find((x) => x.round === CAREER.poRound && !x.done && (x.a === "YOU" || x.b === "YOU"));
+        if (us) {
+          const oppAbbr = us.a === "YOU" ? us.b : us.a;
+          const opp = crTeam(oppAbbr);
+          const homeGame = crHomeForGame(us, us.playedGames + 1) === "YOU";
+          const venue = homeGame ? "Arena do seu time · Sua casa" : (ARENAS[oppAbbr] ? ARENAS[oppAbbr].arena + " · " + ARENAS[oppAbbr].city : opp.city);
+          const star = opp.players.slice().sort((a, b) => b.rating - a.rating)[0];
+          const myScore = us.a === "YOU" ? us.wa : us.wb;
+          const oppScore = us.a === "YOU" ? us.wb : us.wa;
+          html += '<div class="card matchup"><span class="tag">' + roundNames[CAREER.poRound] + " · sua série (" + myScore + " × " + oppScore + ") · jogo " + (us.playedGames + 1) + " · " + (homeGame ? "em casa" : "fora de casa") + '</span>' +
+            '<div class="vs-row"><div class="vs-side"><div class="vs-logo">' + teamBadgeHTML("lg") + '</div><div class="tname">' + esc(CAREER.myTeam.name) + '</div><div class="faint">★ ' + esc(CAREER.myTeam.players.slice().sort((a, b) => b.rating - a.rating)[0].name) + " · Média " + crF1(teamStrength(CAREER.myTeam)) + "</div></div>" +
+            '<div class="vs">×</div>' +
+            '<div class="vs-side"><div class="vs-logo">' + logoHTML(oppAbbr, true) + '</div><div class="tname">' + esc(opp.name) + '</div><div class="faint">★ ' + esc(star.name) + " · Média " + crF1(teamStrength(opp)) + "</div></div></div>" +
+            '<div><span class="venue">' + esc(venue) + "</span></div>" +
+            '<div class="hub-actions"><button class="btn primary" type="button" data-cr="play-series" data-id="' + us.id + '">▶ Jogar jogo ' + (us.playedGames + 1) + " da série</button>" +
+            '<button class="btn" type="button" data-cr="sim-game" data-id="' + us.id + '">Simular jogo ' + (us.playedGames + 1) + "</button></div></div>";
+        }
+        html += '<div class="card"><h3 class="section-title" style="font-size:1.3rem;">Playoffs · ' + roundNames[CAREER.poRound] + '</h3>' +
+          '<p class="muted" style="margin:0 0 14px;">Séries em melhor de 7: quem vencer 4 jogos avança. O mando de quadra é do time de melhor campanha na temporada regular, no formato 2-2-1-1-1: jogos 1, 2, 5 e 7 na casa dele e jogos 3, 4 e 6 na casa do adversário — inclusive nas Finais, que não são em quadra neutra. Sua série continua jogo a jogo até sair o campeão; se preferir, use o botão no fim deste cartão para simular tudo de uma vez.</p>';
         ["R1", "CSF", "CF", "F"].forEach((round) => {
           const list = CAREER.series.filter((x) => x.round === round);
           if (!list.length) return;
@@ -4243,7 +4292,7 @@
             if (!a.winner) return '<div class="card" style="background:var(--panel2);"><h4 style="margin:0; font-family:\'Barlow Condensed\'; text-transform:uppercase; letter-spacing:.05em; color:var(--gold2);">' + esc(a.title) + '</h4><p class="faint" style="margin:6px 0 0;">Sem candidatos suficientes nesta temporada.</p></div>';
             return '<div class="card" style="background:var(--panel2);"><h4 style="margin:0; font-family:\'Barlow Condensed\'; text-transform:uppercase; letter-spacing:.05em; color:var(--gold2);">' + esc(a.title) + '</h4>' +
               '<p class="faint" style="margin:2px 0 10px; font-size:.85rem;">' + esc(a.sub) + "</p>" +
-              '<div style="display:flex; align-items:center; gap:10px;">' + (a.winner.abbr && a.winner.abbr !== "YOU" ? logoHTML(a.winner.abbr) : "") + faceHTML(a.winner.name, "md") + '<span><b style="font-size:1.05rem;">' + esc(a.winner.name) + '</b><br /><span class="faint" style="font-size:.88rem;">' + esc(a.winner.team) + " · " + esc(a.winner.line) + "</span></span></div>" +
+              '<div style="display:flex; align-items:center; gap:10px;">' + (a.winner.abbr && a.winner.abbr !== "YOU" ? logoHTML(a.winner.abbr) : "") + (a.key === "coy" ? coachFaceHTML({ abbr: a.winner.abbr, name: a.winner.name }, "md") : faceHTML(a.winner.name, "md")) + '<span><b style="font-size:1.05rem;">' + esc(a.winner.name) + '</b><br /><span class="faint" style="font-size:.88rem;">' + esc(a.winner.team) + " · " + esc(a.winner.line) + "</span></span></div>" +
               (a.others.length ? '<div style="margin-top:10px;">' + a.others.map((o) => '<p class="faint" style="margin:3px 0; font-size:.88rem;">' + esc(o.name) + ' <span style="opacity:.75;">· ' + esc(o.team) + " · " + esc(o.line) + "</span></p>").join("") + "</div>" : "") +
               "</div>";
           }).join("") + "</div></div>";
@@ -4269,6 +4318,7 @@
         else if (act === "sim-pi") { crPlayPlayinGame(b.getAttribute("data-conf"), b.getAttribute("data-which")); crRender(); }
         else if (act === "sim-playin") { crBusy(() => crSimPlayinAll()); }
         else if (act === "play-series") { crStartLiveGame({ type: "series", id: b.getAttribute("data-id") }); }
+        else if (act === "sim-game") { const s = CAREER.series.find((x) => x.id === b.getAttribute("data-id")); if (s && !s.done && s.round === CAREER.poRound) { crPlaySeriesGame(s); crRender(); } }
         else if (act === "sim-series") { const s = CAREER.series.find((x) => x.id === b.getAttribute("data-id")); crBusy(() => { let g = 0; while (s && !s.done && g++ < 7) crPlaySeriesGame(s); }); }
         else if (act === "sim-post") { toast("Simulando os playoffs até sair o campeão…"); crBusy(() => crSimPostseasonAll()); }
         else if (act === "new-season") { CAREER = null; crSave(); crRender(); }

@@ -1482,20 +1482,21 @@ if("serviceWorker" in navigator && window.isSecureContext){
     </div>
   </section>
 
-  <section class="daily" id="bilhete-do-dia" aria-labelledby="bilhete-dia-h">
+  <section class="daily no-round" id="bilhete-do-dia" aria-labelledby="bilhete-dia-h">
     <div class="daily-card">
+      <p class="daily-noround">Hoje não há rodada regular — só a final da NBA Cup (Spurs x Celtics, às 22h00), que não conta para a classificação nem para as estatísticas da temporada regular. Por isso não há Bilhete do dia hoje: ele volta com a próxima rodada.</p>
       <div class="daily-head">
         <div>
           <h2 id="bilhete-dia-h">Bilhete <span class="gold">do dia</span></h2>
-          <p class="daily-meta" id="daily-meta">Final da NBA Cup · sexta, 11/12/2026 · 3 seleções em 1 jogo só · índice médio 95,2% nos últimos 7 jogos</p>
+          <p class="daily-meta" id="daily-meta">Sem rodada regular hoje · sexta, 11/12/2026</p>
         </div>
         <div class="daily-odd">
           <span>Odd mínima</span>
           <strong>1,50</strong>
-          <small id="daily-est">estimada 2,10</small>
+          <small id="daily-est">sem bilhete hoje</small>
         </div>
       </div>
-      <p class="daily-how">Um bilhete por rodada, com <strong>3 seleções</strong> escolhidas só entre as linhas 80%+ verificadas dos jogos da rodada — linhas de pontos, rebotes, assistências ou bolas de 3 que bateram em pelo menos 6 dos últimos 7 jogos jogados. Uma seleção por jogo primeiro, misturando vários jogos. Jogador em dúvida, fora, voltando de lesão ou com minutos geridos fica fora. <strong>Hoje há um jogo só — a final da NBA Cup — então as 3 pernas são da mesma partida e o risco fica concentrado num só jogo.</strong> Nesta rodada: duas linhas 7/7 e uma 6/7. Wembanyama e Harper (em dúvida) e Keldon Johnson (fora) não entram. Alternativa: Neemias Queta mais de 9,5 pontos (10+ em 6/7).</p>
+      <p class="daily-how">Um bilhete por rodada, com <strong>3 seleções</strong> escolhidas só entre as linhas 80%+ verificadas dos jogos da rodada — linhas de pontos, rebotes, assistências ou bolas de 3 que bateram em pelo menos 6 dos últimos 7 jogos jogados. Uma seleção por jogo primeiro, misturando vários jogos. Jogador em dúvida, fora, voltando de lesão ou com minutos geridos fica fora.</p>
       <ol class="daily-legs" id="daily-legs"></ol>
       <div class="daily-vote" id="daily-vote" hidden>
         <div class="daily-vote-head">
@@ -1516,7 +1517,7 @@ if("serviceWorker" in navigator && window.isSecureContext){
         <button class="btn-ghost" id="daily-use" type="button" disabled>Usar no formulário de aposta</button>
         <span class="daily-status" id="daily-status" role="status"></span>
       </div>
-      <p class="daily-note" id="daily-note">A odd estimada (neste bilhete, ~2,10) é um cálculo do histórico dos últimos 7 jogos — <strong>não é a cotação da casa</strong>. Monta o bilhete e confirma a odd final na casa de aposta antes de apostar: ela pode ficar acima ou abaixo da estimada. Linha 80%+ é histórico, não garantia. Linhas calculadas do jogo a jogo dos últimos 7 jogos de cada jogador (consulta 11/12/2026; fonte: Basketball-Reference). Atualizado em 11/12/2026 às 09:18 (horário de Brasília).</p>
+      <p class="daily-note" id="daily-note">A odd estimada é um cálculo do histórico dos últimos 7 jogos — <strong>não é a cotação da casa</strong>. Monta o bilhete e confirma a odd final na casa de aposta antes de apostar: ela pode ficar acima ou abaixo da estimada. Linha 80%+ é histórico, não garantia.</p>
       <div class="daily-history" id="daily-history">
         <h3>Histórico do Bilhete do dia</h3>
         <p class="dh-summary">0 greens em 3 bilhetes — 0% de acerto</p>
@@ -6807,6 +6808,11 @@ if("serviceWorker" in navigator && window.isSecureContext){
   (function buildDailyTicket(){
     var legsEl = document.getElementById("daily-legs");
     if(!legsEl) return;
+    /* Dia sem rodada regular (ex.: só a final da NBA Cup, que não conta
+       pra classificação nem pras estatísticas da temporada regular):
+       não há Bilhete do dia — ficam só o aviso e o histórico. */
+    var dailySection = document.getElementById("bilhete-do-dia");
+    if(dailySection && dailySection.classList.contains("no-round")) return;
     var metaEl = document.getElementById("daily-meta");
     var estEl = document.getElementById("daily-est");
     var copyBtn = document.getElementById("daily-copy");
@@ -6878,9 +6884,6 @@ if("serviceWorker" in navigator && window.isSecureContext){
       : dateIso === "2026-12-10"
       ? [["Tyler Herro","bolas de 3"],["Michael Porter Jr.","bolas de 3"],
          ["Jarrett Allen","rebotes"]]
-      : dateIso === "2026-12-11"
-      ? [["Stephon Castle","pontos"],["Jayson Tatum","rebotes"],
-         ["Derrick White","bolas de 3"]]
 : null;
     if(DAILY_PICKS){
       DAILY_PICKS.forEach(function(want){
@@ -6898,7 +6901,7 @@ if("serviceWorker" in navigator && window.isSecureContext){
     }
     /* Odd estimada do relatório de análise pro bilhete verificado
        manualmente da rodada (cálculo do histórico, não cotação). */
-    var REPORT_EST = {"2026-12-10": 1.64, "2026-12-11": 2.10};
+    var REPORT_EST = {"2026-12-10": 1.64};
     if(REPORT_EST[dateIso]) est = REPORT_EST[dateIso];
     if(picked.length < 2){
       metaEl.textContent = "Sem linhas 80%+ suficientes nos jogos de hoje pra montar o bilhete.";

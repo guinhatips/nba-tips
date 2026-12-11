@@ -631,7 +631,7 @@
           </div>
           <div class="card" style="margin-top:14px;">
             <h3 class="section-title" style="font-size:1.3rem;">Modo Carreira</h3>
-            <p class="muted" style="margin:0 0 12px;">A temporada completa no formato real da NBA: <b class="gold">82 jogos</b> de temporada regular, os 30 times nas suas <b class="gold">conferências Leste e Oeste</b> de verdade, classificação completa, <b class="gold">play-in</b> (7º a 10º), playoffs em <b class="gold">séries melhor de 7</b>, Finais da NBA — e no fim, a premiação inteira da liga (MVP, Defensor do Ano, Sexto Homem, Novato, MIP, Técnico do Ano e Jogador Decisivo) decidida pelas estatísticas da SUA temporada, mais o <b class="gold">MVP das Finais</b>. Seu time entra na conferência que você escolher, com o mesmo draft de 5 titulares + técnico. E no mata-mata, de olho na primeira fila: pode ter <b class="gold">famoso na torcida</b> — estrela de Hollywood, craque do futebol ou lenda aposentada da NBA — torcendo pelo seu time ou pelo rival.</p>
+            <p class="muted" style="margin:0 0 12px;">A temporada completa no formato real da NBA: <b class="gold">82 jogos</b> de temporada regular, os 30 times nas suas <b class="gold">conferências Leste e Oeste</b> de verdade, classificação completa, <b class="gold">play-in</b> (7º a 10º), playoffs em <b class="gold">séries melhor de 7</b>, Finais da NBA — e no fim, a premiação inteira da liga (MVP, Defensor do Ano, Sexto Homem, Novato, MIP, Técnico do Ano e Jogador Decisivo) decidida pelas estatísticas da SUA temporada, mais o <b class="gold">MVP das Finais</b>. Seu time entra na conferência que você escolher, com o mesmo draft de 5 titulares + técnico. E no mata-mata, de olho na primeira fila: em <b class="gold">TODO jogo, do play-in às Finais, tem famoso na torcida</b> — estrela de Hollywood, craque do futebol ou lenda aposentada da NBA — torcendo pelo seu time ou pelo rival. E ser campeão de conferência não encerra nada: o campeão do Leste e o campeão do Oeste se enfrentam nas <b class="gold">Finais da NBA</b> pelo título total da liga.</p>
             <div style="display:flex; gap:10px; flex-wrap:wrap;">
               <button class="btn primary" id="btn-career-open" type="button">Entrar no Modo Carreira</button>
             </div>
@@ -3771,14 +3771,47 @@
          abertas, com prioridade para a série do usuário: o padrão
          jogo a jogo volta a valer em qualquer rodada */
       function crHealPlayoffs() {
-        if (!CAREER || CAREER.phase !== "playoffs" || !CAREER.series) return;
+        if (!CAREER || !CAREER.series || !CAREER.series.length) return;
+        if (CAREER.phase !== "playoffs" && CAREER.phase !== "done") return;
         const order = ["R1", "CSF", "CF", "F"];
         CAREER.series.forEach((s, i) => {
           if (!s.id) s.id = "heal-" + s.round + "-" + i;
           if (!s.hc) s.hc = s.a;
           if (s.stats == null) s.stats = {};
         });
+        /* GARANTIA DAS FINAIS DA NBA, como na liga real: existe o
+           campeão do Leste e o campeão do Oeste, e os dois SE
+           ENFRENTAM nas Finais pelo título total — a temporada
+           nunca termina no campeão de conferência. Se os dois
+           campeões já saíram e a série das Finais não existe
+           (save antigo, fase dessincronizada, encerramento
+           prematuro), ela é criada aqui; se a temporada tinha sido
+           encerrada sem Finais, ela reabre nos playoffs e o
+           registro prematuro sai do histórico, para o campeão
+           total ser gravado uma vez só, no fim de verdade. */
+        const cfE = CAREER.series.find((x) => x.round === "CF" && x.conf === "East");
+        const cfW = CAREER.series.find((x) => x.round === "CF" && x.conf === "West");
+        let finS = CAREER.series.find((x) => x.round === "F");
+        if (!finS && CAREER.phase === "done") {
+          const last = CR_HISTORY[CR_HISTORY.length - 1];
+          if (CAREER.historyRecorded && last && CAREER.champion && last.champion === crTeamName(CAREER.champion)) {
+            CR_HISTORY.pop(); CAREER.historyRecorded = false;
+          }
+          CAREER.phase = "playoffs"; CAREER.champion = null; CAREER.finalsMVP = null; CAREER.awards = null;
+        }
+        if (!finS && cfE && cfW && cfE.done && cfW.done && cfE.winner && cfW.winner) {
+          finS = crNewSeries("NBA-F-0", "F", "Finais da NBA", "NBA", cfE.winner, cfW.winner);
+          CAREER.series.push(finS);
+          crSave();
+        }
+        if (finS && finS.done && CAREER.phase === "playoffs") {
+          CAREER.champion = finS.winner; CAREER.phase = "done";
+          crComputeAwards(finS); crRecordHistory(); crSave();
+          return;
+        }
+        if (CAREER.phase !== "playoffs") return;
         const userOpen = CAREER.series.find((x) => !x.done && (x.a === "YOU" || x.b === "YOU"));
+        if (finS && !finS.done && (!userOpen || userOpen === finS)) { CAREER.poRound = "F"; return; }
         if (userOpen) { CAREER.poRound = userOpen.round; return; }
         for (const r of order) {
           if (CAREER.series.some((x) => x.round === r && !x.done)) { CAREER.poRound = r; return; }
@@ -4062,7 +4095,7 @@
       }
 
       /* ---------- FAMOSO NA TORCIDA (play-in, playoffs e Finais) ----------
-         Enfeite do mata-mata da carreira: em alguns jogos do usuário
+         Enfeite do mata-mata da carreira: em TODO jogo do usuário
          aparece uma estrela na primeira fila — Hollywood, música,
          futebol ou uma lenda aposentada da NBA — torcendo por um dos
          dois times em quadra. Cada famoso torce pelo time dele DE
@@ -4073,9 +4106,14 @@
          quadra, ele "adota" um dos dois pra noite — pode ser o seu
          (distintivo dourado) ou o rival (distintivo vermelho).
          Neymar, Messi e Cristiano Ronaldo não têm time fixo na NBA:
-         sempre adotam um lado. Frequência crescente: play-in às
-         vezes, playoffs cada vez mais, Finais SEMPRE — e no jogo
-         decisivo da final (alguém pode fechar a série), dois famosos.
+         sempre adotam um lado. OBRIGATÓRIO (regra do Guinha depois
+         de jogar uma campanha inteira sem notar nenhum famoso — o
+         sorteio por probabilidade e o cartão abaixo do confronto
+         faziam a estrela passar batido no celular): do play-in em
+         diante, TODO jogo do usuário no mata-mata tem pelo menos um
+         famoso na primeira fila, a favor ou contra — e no jogo
+         decisivo das Finais (alguém pode fechar a série), dois.
+         O cartão fica no TOPO da tela, antes do confronto.
          O sorteio é determinístico por jogo (semente = temporada +
          fase + confronto + número do jogo): o cartão de antes do
          jogo, a abertura da narração ao vivo e um eventual recarregar
@@ -4130,10 +4168,12 @@
          stage: "playin" | "R1" | "CSF" | "CF" | "F"; decisive = jogo
          em que alguém pode fechar a série (só importa nas Finais) */
       function crCelebsForGame(stage, oppAbbr, gameKey, decisive) {
-        const chance = { playin: 0.35, R1: 0.45, CSF: 0.55, CF: 0.70, F: 1 }[stage];
-        if (chance == null || !oppAbbr) return [];
+        /* OBRIGATÓRIO do play-in em diante: sem sorteio de "se
+           aparece" — todo jogo do mata-mata tem famoso na arena,
+           torcendo pelo usuário ou pelo rival. Só a temporada
+           regular fica sem. */
+        if (["playin", "R1", "CSF", "CF", "F"].indexOf(stage) < 0 || !oppAbbr) return [];
         const rnd = crSeedRand(((CAREER && CAREER.startedAt) || 0) + "|" + stage + "|" + gameKey + "|" + oppAbbr);
-        if (rnd() >= chance) return [];
         const count = (stage === "F" && decisive) ? 2 : 1;
         const out = [], used = new Set();
         for (let i = 0; i < count; i++) {
@@ -4185,13 +4225,20 @@
         }).join("");
         return '<div class="card" style="margin-' + (onTop ? "bottom" : "top") + ':14px; border-color:var(--gold-dim);">' +
           '<h3 class="section-title" style="font-size:1.3rem;">⭐ Famoso na torcida</h3>' +
-          '<p class="muted" style="margin:0;">Tem estrela na primeira fila no seu próximo jogo — de olho em pra quem ' + (celebs.length > 1 ? "eles vão torcer" : "vai torcer") + ' hoje:</p>' +
+          '<p class="muted" style="margin:0;">Do play-in em diante é obrigatório: tem estrela na primeira fila no seu próximo jogo — de olho em pra quem ' + (celebs.length > 1 ? "eles vão torcer" : "vai torcer") + ' hoje:</p>' +
           rows + '</div>';
       }
       /* linha de abertura da narração ao vivo apresentando o famoso */
       function crCelebIntroText(c, oppName) {
         return "⭐ Famoso na torcida: " + c.name + " (" + c.who + ") está na primeira fila hoje — " +
           (c.side === "you" ? "torcendo pelo seu time!" : "torcendo pelo " + oppName + ", contra você hoje.");
+      }
+      /* resumo do famoso pro cartão de fim de partida: mesmo quem
+         simula o jogo sem assistir à narração vê quem estava na
+         primeira fila e pra quem torceu */
+      function crCelebNote(celebs) {
+        if (!celebs || !celebs.length) return "";
+        return celebs.map((c) => c.name + " (" + (c.side === "you" ? "torcendo por você" : "torcendo pelo rival") + ")").join(" · ");
       }
       /* o famoso aparece na narração numa jogada grande do time pra
          quem ele torce (segundo tempo, de preferência) — só enfeite,
@@ -4258,7 +4305,7 @@
         if (g.a === "YOU" || g.b === "YOU") {
           const userIsA = g.a === "YOU";
           const oppAbbr = userIsA ? g.b : g.a;
-          CAREER.lastResult = { opp: oppAbbr, oppName: crTeamName(oppAbbr), home: userIsA, sf: userIsA ? res.sa : res.sb, sa: userIsA ? res.sb : res.sa, won: (userIsA ? res.sa : res.sb) > (userIsA ? res.sb : res.sa), formChanges: crUserFormChanges(res), stats: res.stats, gameNo: 0, note: g.label };
+          CAREER.lastResult = { opp: oppAbbr, oppName: crTeamName(oppAbbr), home: userIsA, sf: userIsA ? res.sa : res.sb, sa: userIsA ? res.sb : res.sa, won: (userIsA ? res.sa : res.sb) > (userIsA ? res.sb : res.sa), formChanges: crUserFormChanges(res), stats: res.stats, gameNo: 0, note: g.label, celebNote: crCelebNote(crCelebsForGame("playin", oppAbbr, conf + "-" + which, false)) };
         }
         g.sa = res.sa; g.sb = res.sb; g.played = true;
         g.winner = res.sa > res.sb ? g.a : g.b;
@@ -4342,7 +4389,7 @@
         if (s.a === "YOU" || s.b === "YOU") {
           const userIsA = s.a === "YOU";
           const oppAbbr = userIsA ? s.b : s.a;
-          CAREER.lastResult = { opp: oppAbbr, oppName: crTeamName(oppAbbr), home: crHomeForGame(s, s.playedGames + 1) === "YOU", sf: userIsA ? res.sa : res.sb, sa: userIsA ? res.sb : res.sa, won: (userIsA ? res.sa : res.sb) > (userIsA ? res.sb : res.sa), formChanges: crUserFormChanges(res), stats: res.stats, gameNo: 0, note: s.roundLabel + " · Jogo " + (s.playedGames + 1) + " da série" };
+          CAREER.lastResult = { opp: oppAbbr, oppName: crTeamName(oppAbbr), home: crHomeForGame(s, s.playedGames + 1) === "YOU", sf: userIsA ? res.sa : res.sb, sa: userIsA ? res.sb : res.sa, won: (userIsA ? res.sa : res.sb) > (userIsA ? res.sb : res.sa), formChanges: crUserFormChanges(res), stats: res.stats, gameNo: 0, note: s.roundLabel + " · Jogo " + (s.playedGames + 1) + " da série", celebNote: crCelebNote(crCelebsForGame(s.round, oppAbbr, s.id + "-g" + (s.playedGames + 1), s.wa >= 3 || s.wb >= 3)) };
         }
         if (res.sa > res.sb) s.wa++; else s.wb++;
         s.playedGames++;
@@ -4362,21 +4409,28 @@
             /* chaveamento fixo da NBA, sem re-semeadura: o vencedor de
                1º x 8º enfrenta o vencedor de 4º x 5º, e o de 2º x 7º
                enfrenta o de 3º x 6º */
-            [[0, 3], [1, 2]].forEach((pr, i) => CAREER.series.push(crNewSeries(conf + "-CSF-" + i, "CSF", "Semifinais de conferência", conf, w[pr[0]], w[pr[1]])));
+            if (!CAREER.series.some((x) => x.round === "CSF" && x.conf === conf))
+              [[0, 3], [1, 2]].forEach((pr, i) => CAREER.series.push(crNewSeries(conf + "-CSF-" + i, "CSF", "Semifinais de conferência", conf, w[pr[0]], w[pr[1]])));
           });
           CAREER.poRound = "CSF";
         } else if (CAREER.poRound === "CSF") {
           ["East", "West"].forEach((conf) => {
             const w = CAREER.series.filter((x) => x.round === "CSF" && x.conf === conf).map((x) => x.winner);
-            CAREER.series.push(crNewSeries(conf + "-CF-0", "CF", "Finais de conferência", conf, w[0], w[1]));
+            if (!CAREER.series.some((x) => x.round === "CF" && x.conf === conf))
+              CAREER.series.push(crNewSeries(conf + "-CF-0", "CF", "Finais de conferência", conf, w[0], w[1]));
           });
           CAREER.poRound = "CF";
         } else if (CAREER.poRound === "CF") {
           const e = CAREER.series.find((x) => x.round === "CF" && x.conf === "East").winner;
           const w = CAREER.series.find((x) => x.round === "CF" && x.conf === "West").winner;
-          /* Finais da NBA: mando de quadra do campeão de melhor campanha
-             na temporada regular, no formato 2-2-1-1-1 (não é neutro) */
-          CAREER.series.push(crNewSeries("NBA-F-0", "F", "Finais da NBA", "NBA", e, w));
+          /* CAMPEÃO DE CONFERÊNCIA NÃO É O TÍTULO: o campeão do
+             Leste e o campeão do Oeste se enfrentam nas Finais da
+             NBA, e só quem vencer essa série é o campeão total da
+             liga, como na NBA oficial. Mando de quadra do campeão
+             de melhor campanha na temporada regular, no formato
+             2-2-1-1-1 (não é quadra neutra) */
+          if (!CAREER.series.some((x) => x.round === "F"))
+            CAREER.series.push(crNewSeries("NBA-F-0", "F", "Finais da NBA", "NBA", e, w));
           CAREER.poRound = "F";
         } else if (CAREER.poRound === "F") {
           const fin = CAREER.series.find((x) => x.round === "F");
@@ -4681,7 +4735,7 @@
           body.innerHTML =
             '<div class="card">' +
             '<h3 class="section-title" style="font-size:1.4rem;">Comece a sua temporada</h3>' +
-            '<p class="muted" style="margin:0 0 14px;">Formato igual ao da NBA: <b class="gold">82 jogos</b> de temporada regular, 30 times nas conferências de verdade, <b class="gold">play-in</b> entre 7º e 10º, playoffs em <b class="gold">melhor de 7</b> e a premiação completa da liga no fim — MVP, Defensor do Ano, Sexto Homem, Novato, MIP, Técnico do Ano, Jogador Decisivo e MVP das Finais — tudo calculado pelas estatísticas simuladas da sua temporada. No play-in, nos playoffs e principalmente nas Finais, pode aparecer um <b class="gold">famoso na torcida</b> na primeira fila — torcendo pelo seu time ou pelo rival.</p>' +
+            '<p class="muted" style="margin:0 0 14px;">Formato igual ao da NBA: <b class="gold">82 jogos</b> de temporada regular, 30 times nas conferências de verdade, <b class="gold">play-in</b> entre 7º e 10º, playoffs em <b class="gold">melhor de 7</b> e a premiação completa da liga no fim — MVP, Defensor do Ano, Sexto Homem, Novato, MIP, Técnico do Ano, Jogador Decisivo e MVP das Finais — tudo calculado pelas estatísticas simuladas da sua temporada. Do play-in em diante é <b class="gold">obrigatório</b>: em todo jogo seu do mata-mata tem um <b class="gold">famoso na torcida</b> na primeira fila — torcendo pelo seu time ou pelo rival. E o campeão do Leste enfrenta o campeão do Oeste nas Finais pelo título total da NBA.</p>' +
             '<p style="margin:0 0 8px; font-weight:700;">Em qual conferência o seu time joga?</p>' +
             '<div class="seg wrap" role="group" aria-label="Escolher a conferência do seu time" style="margin-bottom:16px;">' +
             '<button type="button" data-cr="conf-east" class="' + (CR_PENDING_CONF === "East" ? "on" : "") + '">Conferência Leste</button>' +
@@ -4752,6 +4806,7 @@
         return '<div class="card" style="margin-top:14px;"><span class="result-tag ' + (lr.won ? "win" : "loss") + '">' + (lr.won ? "Vitória!" : "Derrota") + '</span>' +
           '<div style="font-family:\'Barlow Condensed\'; font-weight:800; font-size:2rem; margin-top:8px;">' + esc(CAREER.myTeam.name) + " " + lr.sf + " × " + lr.sa + " " + esc(lr.oppName) + '</div>' +
           '<p class="faint" style="margin:4px 0 10px;">' + sub + " · " + (lr.home ? "em casa" : "fora de casa") + "</p>" +
+          (lr.celebNote ? '<p style="margin:4px 0;">⭐ <b>Famoso na torcida neste jogo:</b> ' + esc(lr.celebNote) + "</p>" : "") +
           '<p style="margin:4px 0;">🏀 <b>Cestinha:</b> ' + esc(scorer.name) + " (" + esc(scorer.teamName) + ") — " + scorer.pts + " pontos</p>" +
           '<p style="margin:4px 0;">🧲 <b>Rebotes:</b> ' + esc(rebounder.name) + " — " + rebounder.reb + "</p>" +
           '<p style="margin:4px 0;">🎯 <b>Assistências:</b> ' + esc(passer.name) + " — " + passer.ast + "</p>" +
@@ -4826,6 +4881,27 @@
            TODAS as fases (quartas, semifinais, finais de conferência e
            Finais da NBA), sempre com o botão de jogar jogo a jogo */
         const us = CAREER.series.find((x) => x.round === CAREER.poRound && !x.done && (x.a === "YOU" || x.b === "YOU"));
+        /* CAMPEÃO DE CONFERÊNCIA NÃO É O FIM: nas Finais, a faixa
+           deixa explícito, como na NBA oficial, que o campeão do
+           Leste e o campeão do Oeste se enfrentam agora pelo título
+           total da liga */
+        const cfEast = CAREER.series.find((x) => x.round === "CF" && x.conf === "East");
+        const cfWest = CAREER.series.find((x) => x.round === "CF" && x.conf === "West");
+        const finSeries = CAREER.series.find((x) => x.round === "F");
+        if (CAREER.poRound === "F" && finSeries && !finSeries.done && cfEast && cfWest && cfEast.winner && cfWest.winner) {
+          if (us) {
+            const finOpp = us.a === "YOU" ? us.b : us.a;
+            const myConfName = CR_CONF_NAME[CAREER.conf];
+            const oppConfName = CAREER.conf === "East" ? "Oeste" : "Leste";
+            html += '<div class="card" style="margin-bottom:14px; border-color:var(--gold-dim); text-align:center;">' +
+              '<h3 class="section-title" style="font-size:1.5rem; margin-bottom:6px;">🏆 Você é o campeão do ' + myConfName + '!</h3>' +
+              '<p class="muted" style="margin:0;">Mas campeão de conferência ainda não é o título. Falta o último passo: as <b class="gold">Finais da NBA</b> contra o <b>' + esc(crTeamName(finOpp)) + '</b>, campeão do ' + oppConfName + '. Quem vencer esta série em melhor de 7 é o <b class="gold">campeão total da NBA</b>.</p></div>';
+          } else {
+            html += '<div class="card" style="margin-bottom:14px; border-color:var(--gold-dim); text-align:center;">' +
+              '<h3 class="section-title" style="font-size:1.5rem; margin-bottom:6px;">🏆 Finais da NBA definidas</h3>' +
+              '<p class="muted" style="margin:0;"><b>' + esc(crTeamName(cfEast.winner)) + '</b>, campeão do Leste, contra <b>' + esc(crTeamName(cfWest.winner)) + '</b>, campeão do Oeste. Quem vencer a série em melhor de 7 é o <b class="gold">campeão total da NBA</b>.</p></div>';
+          }
+        }
         if (us) {
           const oppAbbr = us.a === "YOU" ? us.b : us.a;
           const opp = crTeam(oppAbbr);
@@ -4834,18 +4910,21 @@
           const star = opp.players.slice().sort((a, b) => b.rating - a.rating)[0];
           const myScore = us.a === "YOU" ? us.wa : us.wb;
           const oppScore = us.a === "YOU" ? us.wb : us.wa;
+          /* famoso na torcida OBRIGATÓRIO em todo jogo do mata-mata,
+             no TOPO da tela, antes do confronto — abaixo do cartão
+             da série ele passava batido no celular */
+          html += crCelebCardHTML(crCelebsForGame(us.round, oppAbbr, us.id + "-g" + (us.playedGames + 1), us.wa >= 3 || us.wb >= 3), oppAbbr, true);
           html += '<div class="card matchup"><span class="tag">' + roundNames[CAREER.poRound] + " · sua série (" + myScore + " × " + oppScore + ") · jogo " + (us.playedGames + 1) + " · " + (homeGame ? "em casa" : "fora de casa") + '</span>' +
             '<div class="vs-row"><div class="vs-side"><div class="vs-logo">' + teamBadgeHTML("lg") + '</div><div class="tname">' + esc(CAREER.myTeam.name) + '</div><div class="faint">★ ' + esc(CAREER.myTeam.players.slice().sort((a, b) => b.rating - a.rating)[0].name) + " · Média " + crF1(teamStrength(CAREER.myTeam)) + "</div></div>" +
             '<div class="vs">×</div>' +
             '<div class="vs-side"><div class="vs-logo">' + logoHTML(oppAbbr, true) + '</div><div class="tname">' + esc(opp.name) + '</div><div class="faint">★ ' + esc(star.name) + " · Média " + crF1(teamStrength(opp)) + "</div></div></div>" +
             '<div><span class="venue">' + esc(venue) + "</span></div>" +
             '<div class="hub-actions"><button class="btn primary" type="button" data-cr="play-series" data-id="' + us.id + '">▶ Jogar jogo ' + (us.playedGames + 1) + " da série</button>" +
-            '<button class="btn" type="button" data-cr="sim-game" data-id="' + us.id + '">Simular jogo ' + (us.playedGames + 1) + "</button></div></div>" +
-            crCelebCardHTML(crCelebsForGame(us.round, oppAbbr, us.id + "-g" + (us.playedGames + 1), us.wa >= 3 || us.wb >= 3), oppAbbr, false);
+            '<button class="btn" type="button" data-cr="sim-game" data-id="' + us.id + '">Simular jogo ' + (us.playedGames + 1) + "</button></div></div>";
         }
         html += crLastResultHTML();
         html += '<div class="card"><h3 class="section-title" style="font-size:1.3rem;">Playoffs · ' + roundNames[CAREER.poRound] + '</h3>' +
-          '<p class="muted" style="margin:0 0 14px;">Séries em melhor de 7: quem vencer 4 jogos avança. O mando de quadra é do time de melhor campanha na temporada regular, no formato 2-2-1-1-1: jogos 1, 2, 5 e 7 na casa dele e jogos 3, 4 e 6 na casa do adversário — inclusive nas Finais, que não são em quadra neutra. Os outros confrontos da fase avançam junto com a sua série, jogo a jogo, ao mesmo tempo; quando a sua série termina, as séries restantes da fase são concluídas automaticamente e a próxima fase começa — sem precisar simular uma por uma. Se preferir, use o botão no fim deste cartão para simular tudo de uma vez.</p>';
+          '<p class="muted" style="margin:0 0 14px;">Séries em melhor de 7: quem vencer 4 jogos avança. Das Finais de conferência saem o campeão do Leste e o campeão do Oeste — e os dois se enfrentam nas Finais da NBA pelo título total da liga; ser campeão de conferência não encerra a temporada. O mando de quadra é do time de melhor campanha na temporada regular, no formato 2-2-1-1-1: jogos 1, 2, 5 e 7 na casa dele e jogos 3, 4 e 6 na casa do adversário — inclusive nas Finais, que não são em quadra neutra. Os outros confrontos da fase avançam junto com a sua série, jogo a jogo, ao mesmo tempo; quando a sua série termina, as séries restantes da fase são concluídas automaticamente e a próxima fase começa — sem precisar simular uma por uma. Se preferir, use o botão no fim deste cartão para simular tudo de uma vez.</p>';
         ["R1", "CSF", "CF", "F"].forEach((round) => {
           const list = CAREER.series.filter((x) => x.round === round);
           if (!list.length) return;
@@ -4859,10 +4938,13 @@
         const userChamp = champ === "YOU";
         const rec = CAREER.records.YOU;
         const fin = CAREER.series.find((x) => x.round === "F");
+        const doneCfE = CAREER.series.find((x) => x.round === "CF" && x.conf === "East");
+        const doneCfW = CAREER.series.find((x) => x.round === "CF" && x.conf === "West");
         let html = '<div class="champ-hero">' +
           '<img class="trophy-hero" src="' + TROPHY_DATA + '" alt="Troféu de campeão da NBA" ' + (userChamp ? "" : 'style="filter:grayscale(.6) brightness(.8);"') + " />" +
           '<span class="tag">' + rec.w + "V · " + rec.l + "D na temporada regular</span>" +
           "<h1>" + (userChamp ? 'Seu time é <em class="gold">Campeão da NBA!</em>' : "Campeão da NBA: <em class=\"gold\">" + esc(crTeamName(champ)) + "</em>") + "</h1>" +
+          (doneCfE && doneCfW && doneCfE.winner && doneCfW.winner ? '<p class="muted">Campeão do Leste: <b>' + esc(crTeamName(doneCfE.winner)) + '</b> · Campeão do Oeste: <b>' + esc(crTeamName(doneCfW.winner)) + '</b> — os dois se enfrentaram nas Finais pelo título total da NBA.</p>' : "") +
           (fin ? '<p class="muted">Finais: ' + esc(crTeamName(fin.a)) + " " + fin.wa + " × " + fin.wb + " " + esc(crTeamName(fin.b)) + " em " + fin.playedGames + " jogos.</p>" : "") +
           (CAREER.finalsMVP ? '<p style="margin-top:8px;"><b class="gold">MVP das Finais:</b> ' + faceHTML(CAREER.finalsMVP, "md") + " <b>" + esc(CAREER.finalsMVP) + "</b></p>" : "") +
           "</div>";

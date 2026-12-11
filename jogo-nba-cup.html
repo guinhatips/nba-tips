@@ -3587,7 +3587,7 @@
       let CR_HISTORY = [];         // temporadas encerradas neste aparelho
       let CR_PENDING_CONF = "East";
       let CR_STAND_TAB = "East";
-      let CR_STAT_TAB = "pts";   // sub-aba ativa do campo Estatísticas da Carreira
+      let CR_STAT_TAB = "pts";   // sub-aba ativa do campo Estatísticas da Temporada
       const CR_CONFS = {
         East: ["atl", "bos", "bkn", "cha", "chi", "cle", "det", "ind", "mia", "mil", "nyk", "orl", "phi", "tor", "was"],
         West: ["dal", "den", "gsw", "hou", "lac", "lal", "mem", "min", "nop", "okc", "phx", "por", "sac", "sas", "uta"]
@@ -4078,12 +4078,12 @@
             '<div class="card"><h3 class="section-title" style="font-size:1.3rem;">Conferência ' + CR_CONF_NAME[CR_STAND_TAB] + '</h3>' + crStandingsHTML(CR_STAND_TAB) +
             '<div class="seg wrap" role="group" aria-label="Escolher a conferência da classificação" style="margin-top:12px;"><button type="button" data-cr="tab-east" class="' + (CR_STAND_TAB === "East" ? "on" : "") + '">Leste</button><button type="button" data-cr="tab-west" class="' + (CR_STAND_TAB === "West" ? "on" : "") + '">Oeste</button></div>' +
             '<p class="faint" style="font-size:.86rem; margin:10px 0 0;">Os 6 primeiros vão direto aos playoffs; do 7º ao 10º disputam o play-in. Desempate: saldo de pontos, depois pontos marcados.</p></div>' +
-            '<div class="card"><h3 class="section-title" style="font-size:1.3rem;">Estatísticas da Carreira</h3>' +
+            '<div class="card"><h3 class="section-title" style="font-size:1.3rem;">Estatísticas da Temporada</h3>' +
             '<p class="faint" style="font-size:.86rem; margin:0 0 12px;">Os líderes da SUA temporada, em todos os times da liga, atualizados a cada jogo da carreira. Troque a sub-aba para ver cada categoria — os números são as médias por jogo da temporada regular.</p>' +
             crStatsHTML() + "</div></div>";
           html += '<div style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap;"><button class="btn ghost" type="button" data-cr="quit">Desistir da carreira</button></div>';
         } else {
-          html += '<div class="card" style="margin-top:14px;"><h3 class="section-title" style="font-size:1.3rem;">Estatísticas da Carreira</h3>' +
+          html += '<div class="card" style="margin-top:14px;"><h3 class="section-title" style="font-size:1.3rem;">Estatísticas da Temporada</h3>' +
             '<p class="faint" style="font-size:.86rem; margin:0 0 12px;">Os líderes finais da temporada regular desta carreira. Troque a sub-aba para ver cada categoria — os números são as médias por jogo.</p>' +
             crStatsHTML() + "</div>";
         }

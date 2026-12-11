@@ -629,7 +629,7 @@
             <span class="tag" id="draft-pot">Elenco misto</span>
             <span class="tag wine" id="draft-team">6 opções · times diferentes</span>
             <span style="margin-left:auto;"></span>
-            <button class="btn small" id="btn-reroll" type="button">Sortear outro grupo (3)</button>
+            <button class="btn small" id="btn-reroll" type="button">Sortear outro grupo (2)</button>
             <button class="btn small ghost btn-quit" type="button">Voltar ao início</button>
           </div>
           <div id="draft-identity" style="display:flex; align-items:center; gap:10px; margin:0 0 10px;"></div>
@@ -1580,7 +1580,7 @@
 
       /* ================= DRAFT (grupos mistos, sem elenco de um time só) ================= */
       function startDraft() {
-        DRAFT = { picks: [], rerolls: 3, pool: [], coach: null, coachPool: [] };
+        DRAFT = { picks: [], rerolls: 2, pool: [], coach: null, coachPool: [] };
         genDraftPool();
         showView("draft");
       }
@@ -1596,27 +1596,36 @@
         const usedTeams = new Set();
         const usedNames = new Set(DRAFT.picks.map((p) => p.name));
         const pool = [];
-        /* peso BEM achatado: titulares E reservas entram no sorteio —
-           com o expoente antigo (0,85) um reserva nota 60 tinha ~7x menos
-           chance de aparecer que um titular nota 79 e o draft era só de
-           titulares; com 0,40 a diferença cai pra ~2,6x e o banco aparece
-           de verdade no grupo. Craque (nota 90+) segue com metade da
-           chance — supertime não cai do céu no sorteio */
-        const weight = (p) => Math.pow(Math.max(1, p.rating - 58), 0.4) * (p.rating >= 90 ? 0.5 : 1);
+        /* DIFICULDADE DO DRAFT bem maior (pedido do Guinha): peso quase
+           plano (expoente 0,15 — titular e reserva têm chance parecida de
+           aparecer) e penalidade forte por faixa de nota: craque 90+ tem
+           só 22% da chance normal, 87+ tem 45% e 84+ tem 70%. Além disso
+           o grupo tem TETO de estrelas: no máximo 1 jogador nota 86+ e
+           no máximo 2 jogadores nota 82+ por grupo de 10 — montar um
+           supertime pescando só estrela ficou bem mais difícil */
+        const weight = (p) => Math.pow(Math.max(1, p.rating - 58), 0.15) * (p.rating >= 90 ? 0.22 : p.rating >= 87 ? 0.45 : p.rating >= 84 ? 0.7 : 1);
+        const eliteInPool = () => pool.filter((p) => p.rating >= 86).length;
+        const strongInPool = () => pool.filter((p) => p.rating >= 82).length;
         /* sala online: atleta já reservado por OUTRO jogador (draftClaims)
            nem entra no sorteio — some do draft de todo mundo na hora */
         const blockedNames = ONLINE_DRAFT ? otherClaimedNames() : null;
-        const candidates = (pos, relaxTeam) => {
+        const candidates = (pos, relaxTeam, relaxCap) => {
           const c = [];
           TEAM_ABBRS.forEach((a) => {
             if (!relaxTeam && usedTeams.has(a)) return;
-            TEAMS[a].players.forEach((p) => { if (p.pos === pos && !usedNames.has(p.name) && !(blockedNames && blockedNames.has(p.name)) && !pool.some((q) => q.name === p.name)) c.push(p); });
+            TEAMS[a].players.forEach((p) => {
+              if (p.pos !== pos || usedNames.has(p.name) || (blockedNames && blockedNames.has(p.name)) || pool.some((q) => q.name === p.name)) return;
+              if (!relaxCap && p.rating >= 86 && eliteInPool() >= 1) return;
+              if (!relaxCap && p.rating >= 82 && strongInPool() >= 2) return;
+              c.push(p);
+            });
           });
           return c;
         };
         const addFrom = (pos) => {
-          let cands = candidates(pos, false);
-          if (!cands.length) cands = candidates(pos, true);
+          let cands = candidates(pos, false, false);
+          if (!cands.length) cands = candidates(pos, true, false);
+          if (!cands.length) cands = candidates(pos, true, true);
           if (!cands.length) return false;
           const chosen = wpick(cands, weight);
           pool.push(chosen); usedTeams.add(chosen.abbr); usedNames.add(chosen.name);
@@ -1635,14 +1644,23 @@
       /* rodada do técnico: 6 técnicos reais, de times diferentes,
          também em ordem embaralhada (nada de lista por nota) */
       function genCoachPool() {
-        const pool = [];
-        shuffle(TEAM_ABBRS.slice()).forEach((a) => {
-          if (pool.length >= 6) return;
+        /* draft mais difícil também no técnico: o sorteio é ponderado
+           a favor dos técnicos de nota MENOR — os de nota alta (88+)
+           aparecem bem menos, então o bônus de força grande virou raro */
+        const all = [];
+        TEAM_ABBRS.forEach((a) => {
           const c = COACHES[a]; if (!c) return;
           /* sala online: técnico já reservado por outro jogador fica fora */
           if (ONLINE_DRAFT && claimedByOther(claimKeyCoach(c.nome))) return;
-          pool.push({ abbr: a, name: c.nome, team: c.time, rating: c.rating, pct: c.apr, titulos: c.titulos, temporadas: c.temporadas, interino: c.interino });
+          all.push({ abbr: a, name: c.nome, team: c.time, rating: c.rating, pct: c.apr, titulos: c.titulos, temporadas: c.temporadas, interino: c.interino });
         });
+        const pool = [];
+        const rest = all.slice();
+        while (pool.length < 6 && rest.length) {
+          const chosen = wpick(rest, (c) => Math.pow(Math.max(1, 96 - c.rating), 1.6) * (c.rating >= 88 ? 0.35 : 1));
+          pool.push(chosen);
+          rest.splice(rest.indexOf(chosen), 1);
+        }
         DRAFT.coachPool = shuffle(pool);
         renderDraft();
       }
@@ -1987,26 +2005,35 @@
         if (r == null) return 0;
         return Math.max(0, r - 70) * 0.10;
       }
-      function teamStrength(team) {
+      /* DIFICULDADE POR FASE (pedido do Guinha): temporada regular /
+         fase de grupos já ficou mais dura que antes (o adversário não
+         tem mais o desconto de -1,0 — agora soma bônus), play-in e
+         playoffs são MUITO mais duros e as Finais são o nível máximo.
+         opp = bônus de força do adversário; shot/ft = penalidade nos
+         arremessos do usuário (e bônus do adversário contra ele).
+         Em jogo entre dois times de IA os bônus se cancelam — só pesa
+         contra o time do usuário */
+      const STAGE_DIFF = {
+        regular: { opp: 0.2, shot: 0.020, ft: 0.038 },
+        group: { opp: 0.2, shot: 0.020, ft: 0.038 },
+        playin: { opp: 1.4, shot: 0.030, ft: 0.052 },
+        qf: { opp: 1.4, shot: 0.030, ft: 0.052 },
+        R1: { opp: 1.4, shot: 0.030, ft: 0.052 },
+        sf: { opp: 2.0, shot: 0.036, ft: 0.058 },
+        CSF: { opp: 2.0, shot: 0.036, ft: 0.058 },
+        CF: { opp: 2.6, shot: 0.042, ft: 0.064 },
+        final: { opp: 3.4, shot: 0.050, ft: 0.072 },
+        F: { opp: 3.4, shot: 0.050, ft: 0.072 }
+      };
+      function stageDiff(stage) { return STAGE_DIFF[stage] || STAGE_DIFF.regular; }
+      function teamStrength(team, stage) {
         const rot = rotationOf(team);
         const top = team.isUser ? rot : rot.slice(0, 5);
         const base = top.reduce((s, p) => s + effRating(p, team.isUser), 0) / top.length;
-        /* dificuldade calibrada por simulação (Monte Carlo): o adversário
-           soma o bônus do técnico real dele e um ajuste de força; o usuário
-           soma o do técnico que draftou. Recalibrado na v17 (reservas no
-           draft, peso do sorteio achatado): com o banco no pool, o melhor
-           jogador de cada grupo de 10 fica mais raro e o quinteto esperto
-           cai de ~86,4 pra ~84,3 de média — o ajuste do adversário desceu
-           de +3,0 pra -1,0 pra compensar (o motor já penaliza os
-           arremessos do usuário em -1,4pp/-2,8pp). Resultado medido em
-           milhares de campanhas simuladas: time bem montado levanta a
-           taça em ~28–30% das campanhas sem usar reroll e ~35% usando
-           os 3 rerolls pra otimizar — a casa de ~30–36% de sempre.
-           Time mediano quase nunca levanta a taça */
-        return base + coachBonus(team) + (team.isUser ? 0 : -1.0);
+        return base + coachBonus(team) + (team.isUser ? 0 : stageDiff(stage).opp);
       }
-      function winProb(mine, opp) {
-        const d = teamStrength(mine) - teamStrength(opp);
+      function winProb(mine, opp, stage) {
+        const d = teamStrength(mine, stage) - teamStrength(opp, stage);
         const p = 1 / (1 + Math.pow(10, -d / 8));
         return Math.max(5, Math.min(95, Math.round(p * 100)));
       }
@@ -2020,12 +2047,22 @@
         block: ["TOCO de {p}! A bola vai pra arquibancada!", "{p} sobe junto e bloqueia o arremesso!"]
       };
       function narrate(tpl, p) { return tpl.replace("{p}", p.name); }
-      function simGame(teamA, teamB, detailed, homeSide) {
+      function simGame(teamA, teamB, detailed, homeSide, stage) {
         const rotA = rotationOf(teamA), rotB = rotationOf(teamB);
         const stats = {};
         const init = (team, rot) => rot.forEach((pl) => stats[team.abbr + "|" + pl.name] = { name: pl.name, teamName: team.name, abbr: team.abbr, pts: 0, reb: 0, ast: 0, tpm: 0 });
         init(teamA, rotA); init(teamB, rotB);
-        const strA = teamStrength(teamA), strB = teamStrength(teamB);
+        const strA = teamStrength(teamA, stage), strB = teamStrength(teamB, stage);
+        const diff = stageDiff(stage);
+        /* fator de minutos por papel na rotação: titular (índices 0-4)
+           tem peso cheio; o banco (6º e 7º da rotação) tem metade das
+           oportunidades e o fundo do banco (8º) só 1/3 — como na NBA,
+           reserva produz menos por jogo. Sem isso, um reserva de nota
+           alta com médias infladas (caso do Nurkić, reb+ast altos)
+           acumulava números de titular saindo do banco e vencia o
+           Sexto Homem toda temporada; agora a produção do banco é
+           realista e a disputa fica aberta pra muito mais reservas */
+        const roleF = (rot, pl) => { const i = rot.indexOf(pl); return i < 5 ? 1 : i < 7 ? 0.5 : 0.32; };
         /* mando de quadra: quem joga em casa arremessa um pouco melhor
            (vantagem real de casa, como na NBA); homeSide é "A", "B" ou null */
         let sa = 0, sb = 0;
@@ -2038,7 +2075,7 @@
           const offRot = offIsA ? rotA : rotB, defRot = offIsA ? rotB : rotA;
           const offStr = offIsA ? strA : strB, defStr = offIsA ? strB : strA;
           clock -= rnd(6, 20);
-          const shooter = wpick(offRot, (pl) => Math.pow(effRating(pl, offTeam.isUser), 2.2));
+          const shooter = wpick(offRot, (pl) => Math.pow(effRating(pl, offTeam.isUser), 2.2) * roleF(offRot, pl));
           const sKey = offTeam.abbr + "|" + shooter.name;
           const roll = Math.random();
           let keepPossession = false;
@@ -2047,18 +2084,18 @@
           } else if (roll < 0.17) {
             const nShots = Math.random() < 0.85 ? 2 : 3;
             let made = 0;
-            for (let i = 0; i < nShots; i++) if (Math.random() < 0.6075 + effRating(shooter, offTeam.isUser) * 0.0022 + (offTeam.isUser ? -0.028 : (defTeam.isUser ? 0.028 : 0)) + (homeSide ? (offense === homeSide ? 0.008 : -0.008) : 0)) made++;
+            for (let i = 0; i < nShots; i++) if (Math.random() < 0.6075 + effRating(shooter, offTeam.isUser) * 0.0022 + (offTeam.isUser ? -diff.ft : (defTeam.isUser ? diff.ft : 0)) + (homeSide ? (offense === homeSide ? 0.008 : -0.008) : 0)) made++;
             if (made > 0) { stats[sKey].pts += made; if (offIsA) sa += made; else sb += made; }
             push("ft", offense, narrate(pick(TXT.ft), shooter) + " Converte " + made + " de " + nShots + ".", made >= 2, shooter.name);
             if (made < nShots) {
               const offReb = Math.random() < 0.22;
-              const rebounder = wpick(offReb ? offRot : defRot, (pl) => 1 + pl.reb * 1.6);
+              const rebounder = wpick(offReb ? offRot : defRot, (pl) => (1 + pl.reb * 1.6) * roleF(offReb ? offRot : defRot, pl));
               stats[(offReb ? offTeam : defTeam).abbr + "|" + rebounder.name].reb++;
             }
           } else {
             const is3 = Math.random() < Math.max(0.10, Math.min(0.48, 0.10 + shooter.tpm * 0.095));
             const base = is3 ? 0.34 : 0.465;
-            const userAdj = offTeam.isUser ? -0.014 : (defTeam.isUser ? 0.014 : 0);
+            const userAdj = offTeam.isUser ? -diff.shot : (defTeam.isUser ? diff.shot : 0);
             const makeP = Math.max(0.22, Math.min(0.68, base + (effRating(shooter, offTeam.isUser) - 78) * 0.0027 + (offStr - defStr) * 0.0027 + userAdj + (homeSide ? (offense === homeSide ? 0.012 : -0.012) : 0)));
             if (Math.random() < makeP) {
               const pts = is3 ? 3 : 2;
@@ -2067,20 +2104,20 @@
               let txt = narrate(pick(is3 ? TXT.three : TXT.two), shooter);
               if (Math.random() < 0.62) {
                 const others = offRot.filter((pl) => pl !== shooter);
-                const passer = wpick(others, (pl) => 1 + pl.ast * 2.2);
+                const passer = wpick(others, (pl) => (1 + pl.ast * 2.2) * roleF(offRot, pl));
                 stats[offTeam.abbr + "|" + passer.name].ast++;
                 txt += " Passe de " + passer.name + ".";
               }
               push(is3 ? "three" : "two", offense, txt, is3, shooter.name);
             } else {
               if (Math.random() < 0.10) {
-                const blocker = wpick(defRot, (pl) => 1 + pl.reb);
+                const blocker = wpick(defRot, (pl) => (1 + pl.reb) * roleF(defRot, pl));
                 push("block", offense, narrate(pick(TXT.block), blocker), true, blocker.name);
               } else if (detailed && Math.random() < 0.4) {
                 push("miss", offense, narrate(pick(TXT.miss), shooter));
               }
               const offReb = Math.random() < 0.24;
-              const rebounder = wpick(offReb ? offRot : defRot, (pl) => 1 + pl.reb * 1.7);
+              const rebounder = wpick(offReb ? offRot : defRot, (pl) => (1 + pl.reb * 1.7) * roleF(offReb ? offRot : defRot, pl));
               stats[(offReb ? offTeam : defTeam).abbr + "|" + rebounder.name].reb++;
               keepPossession = offReb;
             }
@@ -2304,7 +2341,7 @@
         const oppStar = opp.players && opp.players.length ? opp.players.slice().sort((a, b) => b.rating - a.rating)[0] : null;
         $("hub-opp-where").textContent = (oppStar ? "★ " + oppStar.name + " · " : "") + "Média " + teamStrength(opp).toFixed(1).replace(".", ",");
         $("hub-venue").innerHTML = venueHTML(match);
-        const p = winProb(CAMP.myTeam, opp);
+        const p = winProb(CAMP.myTeam, opp, match.kind);
         $("prob-w").style.width = p + "%"; $("prob-l").style.width = (100 - p) + "%";
         $("prob-wt").textContent = "Vitória " + p + "%"; $("prob-lt").textContent = "Derrota " + (100 - p) + "%";
         renderHubGroup();
@@ -2355,7 +2392,7 @@
       const periodLabel = (p) => p <= 4 ? "Q" + p : (p === 5 ? "OT" : "OT" + (p - 4));
       function startLiveGame(match) {
         const opp = teamByAbbr(match.oppAbbr);
-        const res = simGame(CAMP.myTeam, opp, true);
+        const res = simGame(CAMP.myTeam, opp, true, null, match.kind);
         PLAY = { res, match, idx: 0, paused: false, timer: null, done: false, myPlayers: CAMP.myTeam.players };
         $("game-stage").textContent = match.label;
         $("game-venue").innerHTML = venueHTML(match);
@@ -2720,7 +2757,7 @@
         while (CAMP && CAMP.stage !== "done" && guard++ < 20) {
           const m = currentUserMatch();
           if (!m) break;
-          const res = simGame(CAMP.myTeam, teamByAbbr(m.oppAbbr), false);
+          const res = simGame(CAMP.myTeam, teamByAbbr(m.oppAbbr), false, null, m.kind);
           CAMP.lastStats = res.stats;
           processUserGame(res, m);
         }
@@ -3737,7 +3774,7 @@
       function crPlayUserGame() {
         const fx = CAREER.schedule[CAREER.gameIdx];
         if (!fx) return;
-        const res = simGame(CAREER.myTeam, crTeam(fx.opp), false, fx.home ? "A" : "B");
+        const res = simGame(CAREER.myTeam, crTeam(fx.opp), false, fx.home ? "A" : "B", "regular");
         crRecordUserGame(res);
       }
       /* registra o resultado de um jogo da temporada regular já simulado
@@ -3817,7 +3854,8 @@
           };
         } else return;
         const opp = crTeam(oppAbbr);
-        const res = simGame(CAREER.myTeam, opp, true, homeGame ? "A" : "B");
+        const liveStage = spec.type === "regular" ? "regular" : spec.type === "playin" ? "playin" : ((CAREER.series.find((x) => x.id === spec.id) || {}).round || "R1");
+        const res = simGame(CAREER.myTeam, opp, true, homeGame ? "A" : "B", liveStage);
         PLAY = { res, match: { career: true, onFinish: finish }, idx: 0, paused: false, timer: null, done: false, myPlayers: CAREER.myTeam.players };
         $("game-stage").textContent = label;
         $("game-venue").innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#d9a441" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-5.6-7-11a7 7 0 0 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg><span>' + esc(venueStr) + '</span>' +
@@ -3903,7 +3941,7 @@
         const g = pi[which];
         if (!g || g.played) return;
         /* mando de quadra do play-in: sempre do melhor colocado (g.a) */
-        const res = simGame(crTeam(g.a), crTeam(g.b), false, "A");
+        const res = simGame(crTeam(g.a), crTeam(g.b), false, "A", "playin");
         crRecordPlayinResult(conf, which, res);
       }
       /* registra um jogo do play-in já simulado; res vem na orientação
@@ -3952,7 +3990,7 @@
       function crPlaySeriesGame(s) {
         if (!s || s.done) return;
         const homeAbbr = crHomeForGame(s, s.playedGames + 1);
-        const res = simGame(crTeam(s.a), crTeam(s.b), false, homeAbbr === s.a ? "A" : "B");
+        const res = simGame(crTeam(s.a), crTeam(s.b), false, homeAbbr === s.a ? "A" : "B", s.round);
         crRecordSeriesResult(s, res);
       }
       /* registra um jogo de série já simulado; res vem na orientação
@@ -4026,12 +4064,21 @@
            titular do seu time está fora da disputa, como na NBA.
            Titular = um dos 5 de maior minutagem real do elenco (campo
            starter, gravado a cada jogo). Em saves antigos sem esse
-           campo, vale o critério anterior de jogos vindos do banco. */
-        const isBench = (s) => s.starter !== undefined ? s.starter === false : (s.benchGp >= s.gp * 0.6);
+           campo, vale o critério anterior de jogos vindos do banco.
+           Correção do "Nurkić toda vez": além de ser reserva de verdade,
+           o candidato precisa ter VINDO DO BANCO na maioria dos jogos
+           da carreira (benchGp) — e a pontuação do prêmio agora pesa
+           principalmente os PONTOS (como na votação real, que coroa o
+           maior pontuador do banco), com rebotes/assistências valendo
+           menos e um empurrãozinho pelo aproveitamento do time. Com a
+           produção do banco realista no motor (fator de minutos), a
+           disputa abre pra muitos reservas diferentes, temporada a
+           temporada — não é mais sempre o mesmo nome */
+        const isBench = (s) => (s.starter !== undefined ? s.starter === false : (s.benchGp >= s.gp * 0.6)) && s.benchGp >= s.gp * 0.5;
         let sixthPool = arr.filter((s) => s.gp >= 41 && isBench(s));
         if (sixthPool.length < 3) sixthPool = arr.filter((s) => s.gp >= 20 && isBench(s));
         if (!sixthPool.length) sixthPool = arr.filter(isBench);
-        awards.push({ key: "sixth", title: "Sexto Homem", sub: "Melhor jogador vindo do banco (só reservas disputam)", list: top(sixthPool, (s) => pg(s, "pts") + 0.5 * pg(s, "reb") + 0.7 * pg(s, "ast")), line: (s) => crF1(pg(s, "pts")) + " pts · " + crF1(pg(s, "reb")) + " reb · " + crF1(pg(s, "ast")) + " ast por jogo saindo do banco" });
+        awards.push({ key: "sixth", title: "Sexto Homem", sub: "Melhor jogador vindo do banco (só reservas disputam)", list: top(sixthPool, (s) => pg(s, "pts") + 0.35 * pg(s, "reb") + 0.5 * pg(s, "ast") + teamWinPct(s.abbr) * 1.5), line: (s) => crF1(pg(s, "pts")) + " pts · " + crF1(pg(s, "reb")) + " reb · " + crF1(pg(s, "ast")) + " ast por jogo saindo do banco" });
         awards.push({ key: "clutch", title: "Jogador Decisivo", sub: "Maior produção em jogos decididos por até 5 pontos", list: top(arr.filter((s) => s.clutchGp >= 8), (s) => s.clutchPts / s.clutchGp), line: (s) => crF1(s.clutchPts / s.clutchGp) + " pts por jogo apertado (" + s.clutchGp + " jogos)" });
         /* Técnico do Ano: vitórias acima do esperado pela força do elenco */
         const ranked = TEAM_ABBRS.concat(["YOU"]).map((a) => ({ abbr: a, str: a === "YOU" ? CAREER.myTeam.avgTop5 : TEAMS[a].avgTop5 })).sort((x, y) => y.str - x.str);
@@ -4163,7 +4210,7 @@
       function crRenderRegular() {
         const fx = CAREER.schedule[CAREER.gameIdx];
         const opp = crTeam(fx.opp);
-        const p = winProb(CAREER.myTeam, opp);
+        const p = winProb(CAREER.myTeam, opp, "regular");
         const venue = fx.home ? "Arena do seu time · Sua casa" : (ARENAS[fx.opp] ? ARENAS[fx.opp].arena + " · " + ARENAS[fx.opp].city : opp.city);
         const star = opp.players.slice().sort((a, b) => b.rating - a.rating)[0];
         let html = '<div class="card matchup"><span class="tag">Próximo jogo · ' + (CAREER.gameIdx + 1) + " de 82 · " + (fx.home ? "em casa" : "fora de casa") + '</span>' +

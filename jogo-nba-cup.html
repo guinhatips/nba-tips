@@ -4256,14 +4256,64 @@
         const pg = (s, k) => s[k] / s.gp;
         const teamWinPct = (abbr) => { const r = CAREER.records[abbr]; return r ? r.w / Math.max(1, r.w + r.l) : 0; };
         const top = (list, score, n) => list.slice().sort((a, b) => score(b) - score(a)).slice(0, n || 4);
+        /* variação de votação (Novato e Sexto Homem): as médias de
+           uma temporada de 82 jogos convergem pra força da base, então
+           sem nenhuma variação o MESMO nome vencia o prêmio toda
+           temporada (foi o que o Guinha viu: Edwards "novato" 3x e
+           Duren de Sexto Homem 3x). Como na votação real — que pesa
+           momento, narrativa e impressão de quem vota, não só a média
+           fria — cada candidato desses dois prêmios recebe um fator
+           de votação sorteado na hora (0,80 a 1,20): o favorito segue
+           favorito, mas a disputa abre e o vencedor varia de
+           temporada pra temporada */
+        const voteSwing = (fn) => { const m = new Map(); return (s) => { if (!m.has(s.name)) m.set(s.name, 0.80 + Math.random() * 0.40); return fn(s) * m.get(s.name); }; };
+        /* REGRA DURA ANTI-REPETIÇÃO: quem venceu um prêmio na
+           temporada passada NÃO pode vencer o MESMO prêmio nesta —
+           vale para TODOS os prêmios (MVP, Defensor, MIP, Novato,
+           Sexto Homem, Decisivo, Técnico e MVP das Finais). A
+           variação de votação (voteSwing) sozinha não bastou: nas
+           simulações do Guinha, o Duren levou o Sexto Homem na
+           temporada 1 e de novo na temporada 2. Agora o vencedor da
+           temporada anterior — gravado no histórico, no campo
+           awardWinners — sai do bolo daquele prêmio ANTES da
+           votação; ele pode vencer outro prêmio, só não o mesmo em
+           anos seguidos. Se a exclusão esvaziar o bolo (prêmio sem
+           nenhum outro candidato), o bolo original volta, para o
+           prêmio nunca ficar sem vencedor */
+        const prevEntry = CR_HISTORY.length ? CR_HISTORY[CR_HISTORY.length - 1] : null;
+        const prevWin = {};
+        if (prevEntry) {
+          Object.assign(prevWin, prevEntry.awardWinners || {});
+          if (!prevWin.mvp && prevEntry.mvp) prevWin.mvp = prevEntry.mvp;
+          if (!prevWin.fmvp && prevEntry.finalsMVP) prevWin.fmvp = prevEntry.finalsMVP;
+        }
+        const noRepeat = (list, key) => {
+          const prev = prevWin[key];
+          if (!prev) return list;
+          const f = list.filter((s) => s.name !== prev);
+          return f.length ? f : list;
+        };
         const mvpScore = (s) => pg(s, "pts") + 0.7 * pg(s, "reb") + 1.1 * pg(s, "ast") + 0.9 * (pg(s, "stl") + pg(s, "blk")) + teamWinPct(s.abbr) * 4;
         const awards = [];
-        awards.push({ key: "mvp", title: "MVP", sub: "Jogador Mais Valioso", list: top(arr.filter((s) => s.gp >= 41), mvpScore), line: (s) => crF1(pg(s, "pts")) + " pts · " + crF1(pg(s, "reb")) + " reb · " + crF1(pg(s, "ast")) + " ast por jogo" });
-        awards.push({ key: "dpoy", title: "Defensor do Ano", sub: "Melhor defensor da temporada", list: top(arr.filter((s) => s.gp >= 41), (s) => pg(s, "stl") * 1.2 + pg(s, "blk") * 1.4 + pg(s, "reb") * 0.15), line: (s) => crF1(pg(s, "stl")) + " roubos · " + crF1(pg(s, "blk")) + " tocos por jogo" });
-        awards.push({ key: "mip", title: "MIP", sub: "Quem mais evoluiu sobre a própria média real", list: top(arr.filter((s) => s.gp >= 41 && s.basePts > 0 && pg(s, "pts") >= 10), (s) => pg(s, "pts") - s.basePts), line: (s) => crF1(pg(s, "pts")) + " pts por jogo na carreira (média real: " + crF1(s.basePts) + ")" });
-        let royPool = arr.filter((s) => s.gp >= 30 && s.baseGames > 0 && s.baseGames <= 12);
-        if (royPool.length < 3) royPool = arr.filter((s) => s.gp >= 30 && s.baseGames > 0 && s.baseGames <= 22);
-        awards.push({ key: "roy", title: "Novato do Ano", sub: "Melhor entre os jogadores com menos jogos na base", list: top(royPool, (s) => pg(s, "pts") + 0.6 * pg(s, "reb") + 0.9 * pg(s, "ast")), line: (s) => crF1(pg(s, "pts")) + " pts · " + crF1(pg(s, "reb")) + " reb · " + crF1(pg(s, "ast")) + " ast por jogo" });
+        awards.push({ key: "mvp", title: "MVP", sub: "Jogador Mais Valioso", list: top(noRepeat(arr.filter((s) => s.gp >= 41), "mvp"), mvpScore), line: (s) => crF1(pg(s, "pts")) + " pts · " + crF1(pg(s, "reb")) + " reb · " + crF1(pg(s, "ast")) + " ast por jogo" });
+        awards.push({ key: "dpoy", title: "Defensor do Ano", sub: "Melhor defensor da temporada", list: top(noRepeat(arr.filter((s) => s.gp >= 41), "dpoy"), (s) => pg(s, "stl") * 1.2 + pg(s, "blk") * 1.4 + pg(s, "reb") * 0.15), line: (s) => crF1(pg(s, "stl")) + " roubos · " + crF1(pg(s, "blk")) + " tocos por jogo" });
+        awards.push({ key: "mip", title: "MIP", sub: "Quem mais evoluiu sobre a própria média real", list: top(noRepeat(arr.filter((s) => s.gp >= 41 && s.basePts > 0 && pg(s, "pts") >= 10), "mip"), (s) => pg(s, "pts") - s.basePts), line: (s) => crF1(pg(s, "pts")) + " pts por jogo na carreira (média real: " + crF1(s.basePts) + ")" });
+        /* Novato do Ano: só novato DE VERDADE disputa — a classe que
+           entrou na liga nesta temporada (lista abaixo, os nomes da
+           base). O critério antigo ("poucos jogos na base") estava
+           errado na raiz: o campo games da base é o número de jogos
+           da temporada até a foto dos dados, e não jogos na carreira
+           — então quem tinha perdido jogos por lesão entrava no bolo
+           como "novato": Anthony Edwards (4 jogos na foto), Curry,
+           Haliburton, Banchero... E como o Edwards tem a maior
+           produção desse grupo, ele vencia o prêmio TODA temporada.
+           Agora o bolo é só de quem está no primeiro ano na liga, e
+           com a variação de votação a disputa varia temporada a
+           temporada entre os melhores da classe */
+        const CR_ROOKIES = ["AJ Dybantsa", "Darryn Peterson", "Cameron Boozer", "Caleb Wilson", "Darius Acuff Jr.", "Kingston Flemings", "Koa Peat", "Nate Ament", "Mikel Brown Jr.", "Brayden Burries", "Labaron Philon", "Cameron Carr", "Keaton Wagler", "Christian Anderson", "Hannes Steinbach", "Meleek Thomas", "Chris Cenac Jr.", "Ebuka Okorie", "Emanuel Sharp", "Bennett Stirtz", "Bruce Thornton", "Jaden Bradley", "Josh Dix", "Felix Okpara", "Carson Cooper", "Chaney Johnson", "Grant Nelson", "Allen Graves", "JaKobi Gillespie", "Bryce Hopkins", "Dailyn Swain", "Alex Karaban", "Aday Mara", "Morez Johnson"];
+        let royPool = arr.filter((s) => s.gp >= 30 && CR_ROOKIES.indexOf(s.name) >= 0);
+        if (royPool.length < 3) royPool = arr.filter((s) => s.gp >= 20 && CR_ROOKIES.indexOf(s.name) >= 0);
+        awards.push({ key: "roy", title: "Novato do Ano", sub: "Melhor novato da temporada (primeiro ano na liga)", list: top(noRepeat(royPool, "roy"), voteSwing((s) => pg(s, "pts") + 0.6 * pg(s, "reb") + 0.9 * pg(s, "ast"))), line: (s) => crF1(pg(s, "pts")) + " pts · " + crF1(pg(s, "reb")) + " reb · " + crF1(pg(s, "ast")) + " ast por jogo" });
         /* Sexto Homem: SÓ reserva de verdade pode ganhar — quem é
            titular do seu time está fora da disputa, como na NBA.
            Titular = um dos 5 de maior minutagem real do elenco (campo
@@ -4290,9 +4340,13 @@
            de assistências corrompida na base — 8,4 no lugar de 2,6,
            já corrigida no elenco) vencia toda temporada; agora os
            pontos mandam e a disputa abre pra qualquer reserva que
-           pontue — ala, armador ou pivô */
-        awards.push({ key: "sixth", title: "Sexto Homem", sub: "Melhor jogador vindo do banco (só reservas disputam)", list: top(sixthPool, (s) => pg(s, "pts") + 0.15 * pg(s, "reb") + 0.2 * pg(s, "ast") + teamWinPct(s.abbr) * 1.0), line: (s) => crF1(pg(s, "pts")) + " pts · " + crF1(pg(s, "reb")) + " reb · " + crF1(pg(s, "ast")) + " ast por jogo saindo do banco" });
-        awards.push({ key: "clutch", title: "Jogador Decisivo", sub: "Maior produção em jogos decididos por até 5 pontos", list: top(arr.filter((s) => s.clutchGp >= 8), (s) => s.clutchPts / s.clutchGp), line: (s) => crF1(s.clutchPts / s.clutchGp) + " pts por jogo apertado (" + s.clutchGp + " jogos)" });
+           pontue — ala, armador ou pivô. E com a variação de votação
+           (voteSwing), nem assim o topo congela: os melhores reservas
+           da liga ficam num bolo apertado (Duren, Wiggins, Jalen
+           Green, Nurkić...) e o vencedor varia de temporada pra
+           temporada, em vez de ser o Duren toda vez */
+        awards.push({ key: "sixth", title: "Sexto Homem", sub: "Melhor jogador vindo do banco (só reservas disputam)", list: top(noRepeat(sixthPool, "sixth"), voteSwing((s) => pg(s, "pts") + 0.15 * pg(s, "reb") + 0.2 * pg(s, "ast") + teamWinPct(s.abbr) * 1.0)), line: (s) => crF1(pg(s, "pts")) + " pts · " + crF1(pg(s, "reb")) + " reb · " + crF1(pg(s, "ast")) + " ast por jogo saindo do banco" });
+        awards.push({ key: "clutch", title: "Jogador Decisivo", sub: "Maior produção em jogos decididos por até 5 pontos", list: top(noRepeat(arr.filter((s) => s.clutchGp >= 8), "clutch"), (s) => s.clutchPts / s.clutchGp), line: (s) => crF1(s.clutchPts / s.clutchGp) + " pts por jogo apertado (" + s.clutchGp + " jogos)" });
         /* Técnico do Ano: vitórias acima do esperado pela força do elenco */
         const ranked = TEAM_ABBRS.concat(["YOU"]).map((a) => ({ abbr: a, str: a === "YOU" ? CAREER.myTeam.avgTop5 : TEAMS[a].avgTop5 })).sort((x, y) => y.str - x.str);
         const coachList = ranked.map((t, i) => {
@@ -4300,11 +4354,11 @@
           const expected = 74 - i * 2.3;
           const coachName = t.abbr === "YOU" ? (CAREER.myTeam.coach ? CAREER.myTeam.coach.name : coachName()) : (COACHES[t.abbr] ? COACHES[t.abbr].nome : "—");
           return { name: coachName, abbr: t.abbr, team: crTeamName(t.abbr), wins: r.w, over: r.w - expected, coach: true };
-        }).sort((a, b) => b.over - a.over).slice(0, 4);
-        awards.push({ key: "coy", title: "Técnico do Ano", sub: "Mais vitórias acima do esperado pelo elenco", list: coachList, line: (s) => s.wins + " vitórias com " + esc(s.team) });
+        }).sort((a, b) => b.over - a.over);
+        awards.push({ key: "coy", title: "Técnico do Ano", sub: "Mais vitórias acima do esperado pelo elenco", list: noRepeat(coachList, "coy").slice(0, 4), line: (s) => s.wins + " vitórias com " + esc(s.team) });
         /* MVP das Finais: estatísticas só da série final, no time campeão */
         const finArr = Object.values(finalSeries.stats || {}).filter((s) => s.abbr === CAREER.champion && s.gp > 0);
-        const fmvpList = top(finArr, (s) => pg(s, "pts") + 0.7 * pg(s, "reb") + 1.0 * pg(s, "ast"), 4);
+        const fmvpList = top(noRepeat(finArr, "fmvp"), (s) => pg(s, "pts") + 0.7 * pg(s, "reb") + 1.0 * pg(s, "ast"), 4);
         CAREER.finalsMVP = fmvpList.length ? fmvpList[0].name : null;
         awards.push({ key: "fmvp", title: "MVP das Finais", sub: "Melhor jogador da série final", list: fmvpList, line: (s) => crF1(pg(s, "pts")) + " pts · " + crF1(pg(s, "reb")) + " reb · " + crF1(pg(s, "ast")) + " ast por jogo nas Finais" });
         CAREER.awards = awards.map((a) => ({ key: a.key, title: a.title, sub: a.sub, winner: a.list.length ? { name: a.list[0].name, team: a.list[0].team, abbr: a.list[0].abbr, line: a.line(a.list[0]) } : null, others: a.list.slice(1).map((s) => ({ name: s.name, team: s.team, line: a.line(s) })) }));
@@ -4314,7 +4368,12 @@
         CAREER.historyRecorded = true;
         const r = CAREER.records.YOU;
         const mvpA = (CAREER.awards || []).find((a) => a.key === "mvp");
-        CR_HISTORY.push({ date: new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" }), champion: crTeamName(CAREER.champion), userChamp: CAREER.champion === "YOU", userRecord: r.w + "V · " + r.l + "D", mvp: mvpA && mvpA.winner ? mvpA.winner.name : null, finalsMVP: CAREER.finalsMVP });
+        /* vencedores de TODOS os prêmios desta temporada: é daqui
+           que a regra dura anti-repetição (em crComputeAwards) lê
+           quem está fora do mesmo prêmio na temporada seguinte */
+        const awardWinners = {};
+        (CAREER.awards || []).forEach((a) => { if (a.winner) awardWinners[a.key] = a.winner.name; });
+        CR_HISTORY.push({ date: new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" }), champion: crTeamName(CAREER.champion), userChamp: CAREER.champion === "YOU", userRecord: r.w + "V · " + r.l + "D", mvp: mvpA && mvpA.winner ? mvpA.winner.name : null, finalsMVP: CAREER.finalsMVP, awardWinners });
       }
 
       /* ---------- renderização ---------- */

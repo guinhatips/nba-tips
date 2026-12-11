@@ -251,20 +251,25 @@
       @keyframes pulse{ 0%,100%{ opacity:1; } 50%{ opacity:.25; } }
       @media (prefers-reduced-motion: reduce){ .live-dot{ animation:none; } .qbar i{ transition:none; } }
       /* ---------- celular: nada de layout distorcido ----------
-         No celular o placar NÃO fica fixo (sticky): o cartão dele
-         inteiro (placar + técnicos + controles) ocupava a maior parte
-         da tela e empurrava as estatísticas ao vivo pra baixo do jogo.
-         Sem o sticky, placar, box score ao vivo e narração rolam na
-         ordem natural — igual ao PC. As tabelas de classificação
-         apertam o espaçamento e escondem a coluna Saldo nas telas
-         estreitas pra não estourar a largura, e as linhas da chave
-         ganham respiro sem espremer os nomes dos times */
+         No celular o placar fica fixo no topo (sticky) igual ao PC,
+         pra os controles (pausar, pular pro fim, velocidade, som)
+         ficarem sempre ao alcance durante a partida. Pra não ocupar
+         a tela toda, a versão fixa do celular é compacta: some o
+         bloco dos técnicos (ele continua no PC) e logos, placar e
+         espaçamentos encolhem. As tabelas de classificação apertam
+         o espaçamento e escondem a coluna Saldo nas telas estreitas
+         pra não estourar a largura, e as linhas da chave ganham
+         respiro sem espremer os nomes dos times */
       @media (max-width:640px){
-        .scoreboard{ position:static; padding:16px 10px 10px; }
-        .sb-logo{ min-height:48px; }
-        .sb-logo img.tlogo.big{ width:48px; height:48px; }
-        .sb-logo .team-badge.lg{ width:48px; height:48px; }
-        .game-controls{ gap:6px; }
+        .scoreboard{ position:sticky; top:57px; padding:10px 10px 8px; }
+        .scoreboard .coach-line{ display:none; }
+        .sb-logo{ min-height:40px; }
+        .sb-logo img.tlogo.big{ width:40px; height:40px; }
+        .sb-logo .team-badge.lg{ width:40px; height:40px; }
+        .sb-score{ font-size:2.1rem; }
+        .sb-clock{ font-size:1rem; margin-top:2px; }
+        .qbar{ margin-top:6px; }
+        .game-controls{ gap:6px; margin:8px 0 2px; }
         .game-controls .btn{ padding:8px 10px; }
       }
       @media (max-width:560px){
@@ -2477,8 +2482,15 @@
             (ev.actor ? faceHTML(ev.actor, "sm") : "") +
             "<span>" + esc(ev.text) + '</span><span class="fs">' + ev.sa + " × " + ev.sb + "</span>";
         }
-        $("feed").appendChild(li);
-        li.scrollIntoView({ block: "nearest" });
+        /* narração com o lance mais novo primeiro: cada lance novo
+           entra no topo da lista e os antigos vão ficando pra trás,
+           sem rolar a página — o placar fixo e os controles nunca
+           saem da tela. As linhas de sistema (abertura da partida)
+           só entram no começo do jogo e ficam no fim da lista, na
+           ordem em que foram escritas */
+        const feedEl = $("feed");
+        if (ev.sys) feedEl.appendChild(li);
+        else feedEl.insertBefore(li, feedEl.firstChild);
       }
       function renderLiveBox(boxA) {
         /* os jogadores exibidos são os do time da partida em reprodução:

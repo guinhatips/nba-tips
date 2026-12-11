@@ -4097,6 +4097,11 @@
           }
         }
         if (pi.g3 && pi.g3.played) crMaybeBuildPlayoffs();
+        /* os outros jogos do play-in avançam JUNTO com o do usuário:
+           tudo que não envolve o time dele é simulado automaticamente,
+           nas duas conferências — quando o play-in dele termina, os
+           playoffs já estão montados, sem precisar simular jogo por jogo */
+        if (g.a === "YOU" || g.b === "YOU") crCatchUpPlayin();
         crSave();
       }
       function crSimPlayinAll() {
@@ -4105,6 +4110,29 @@
           crPlayPlayinGame(conf, "g2");
           crPlayPlayinGame(conf, "g3");
         });
+        crMaybeBuildPlayoffs();
+        crSave();
+      }
+      /* avanço simultâneo do play-in: a cada jogo do usuário, todos os
+         outros jogos do play-in que não envolvem o time dele são
+         simulados automaticamente, nas duas conferências, até só
+         restarem jogos do próprio usuário (o loop cobre o jogo final,
+         que só é criado depois dos dois primeiros resultados) */
+      function crCatchUpPlayin() {
+        if (!CAREER || !CAREER.playin) return;
+        let guard = 0;
+        while (guard++ < 12) {
+          let playedAny = false;
+          ["East", "West"].forEach((conf) => {
+            const pi = CAREER.playin[conf];
+            if (!pi) return;
+            ["g1", "g2", "g3"].forEach((which) => {
+              const g = pi[which];
+              if (g && !g.played && g.a !== "YOU" && g.b !== "YOU") { crPlayPlayinGame(conf, which); playedAny = true; }
+            });
+          });
+          if (!playedAny) break;
+        }
         crMaybeBuildPlayoffs();
         crSave();
       }
@@ -4148,6 +4176,9 @@
         crAddStats(s.stats, crAugmentStats(res, crTeam(s.a), crTeam(s.b)));
         if (s.wa >= 4 || s.wb >= 4) { s.done = true; s.winner = s.wa >= 4 ? s.a : s.b; }
         crAfterSeriesGame();
+        /* os outros confrontos da fase avançam JUNTO com o jogo do
+           usuário — ninguém fica parado esperando simulação manual */
+        if (s.a === "YOU" || s.b === "YOU") crCatchUpSeries(s.round);
       }
       function crAfterSeriesGame() {
         const roundSeries = CAREER.series.filter((x) => x.round === CAREER.poRound);
@@ -4181,6 +4212,33 @@
           crComputeAwards(fin);
           crRecordHistory();
         }
+      }
+      /* ---------- avanço simultâneo dos playoffs ----------
+         Correção do bug "os jogos da IA não andam sozinhos": antes,
+         quando o usuário jogava a partida dele (ao vivo ou simulada),
+         só a série dele avançava — as outras séries da fase ficavam
+         paradas, a fase nunca virava e ele era obrigado a simular as
+         outras séries uma por uma para conseguir seguir. Agora, a
+         cada jogo do usuário, TODAS as outras séries abertas da mesma
+         fase jogam uma partida junto, no mesmo ritmo; e quando a
+         série do usuário termina, as séries restantes da fase são
+         concluídas automaticamente, a fase vira e a próxima começa na
+         hora — todo mundo joga ao mesmo tempo e termina junto. */
+      function crCatchUpSeries(round) {
+        if (!CAREER || CAREER.phase !== "playoffs") return;
+        const mine = CAREER.series.find((x) => x.round === round && (x.a === "YOU" || x.b === "YOU"));
+        const others = CAREER.series.filter((x) => x.round === round && !x.done && x.a !== "YOU" && x.b !== "YOU");
+        if (!others.length) return;
+        if (mine && !mine.done) {
+          /* todo mundo ao mesmo tempo: um jogo em cada outra série
+             aberta da fase, acompanhando o ritmo da série do usuário */
+          others.forEach((s) => crPlaySeriesGame(s));
+        } else {
+          /* a série do usuário acabou (ou ele não está nesta fase):
+             conclui as séries que faltam para a fase virar sozinha */
+          others.forEach((s) => { let g = 0; while (!s.done && g++ < 7) crPlaySeriesGame(s); });
+        }
+        crSave();
       }
       function crSimPostseasonAll() {
         if (CAREER.phase === "playin") crSimPlayinAll();
@@ -4419,7 +4477,7 @@
       }
       function crRenderPlayin() {
         let html = '<div class="card"><h3 class="section-title" style="font-size:1.3rem;">Play-in</h3>' +
-          '<p class="muted" style="margin:0 0 14px;">Temporada regular encerrada. Do 7º ao 10º de cada conferência disputam as duas últimas vagas dos playoffs: o vencedor de 7º x 8º fica com a 7ª vaga; o perdedor enfrenta o vencedor de 9º x 10º pela 8ª vaga. Todos os jogos são na casa do time melhor colocado, como manda o regulamento: o 7º recebe o 8º, o 9º recebe o 10º e o perdedor de 7º x 8º recebe o jogo final.</p>';
+          '<p class="muted" style="margin:0 0 14px;">Temporada regular encerrada. Do 7º ao 10º de cada conferência disputam as duas últimas vagas dos playoffs: o vencedor de 7º x 8º fica com a 7ª vaga; o perdedor enfrenta o vencedor de 9º x 10º pela 8ª vaga. Todos os jogos são na casa do time melhor colocado, como manda o regulamento: o 7º recebe o 8º, o 9º recebe o 10º e o perdedor de 7º x 8º recebe o jogo final. Os jogos que não envolvem o seu time acontecem ao mesmo tempo que os seus e são simulados automaticamente — quando o seu play-in termina, os playoffs já estão montados.</p>';
         ["East", "West"].forEach((conf) => {
           const pi = CAREER.playin[conf];
           html += '<h4 style="margin:14px 0 8px; font-family:\'Barlow Condensed\'; text-transform:uppercase; letter-spacing:.05em; color:var(--gold2);">Conferência ' + CR_CONF_NAME[conf] + "</h4>" +
@@ -4477,7 +4535,7 @@
         }
         html += crLastResultHTML();
         html += '<div class="card"><h3 class="section-title" style="font-size:1.3rem;">Playoffs · ' + roundNames[CAREER.poRound] + '</h3>' +
-          '<p class="muted" style="margin:0 0 14px;">Séries em melhor de 7: quem vencer 4 jogos avança. O mando de quadra é do time de melhor campanha na temporada regular, no formato 2-2-1-1-1: jogos 1, 2, 5 e 7 na casa dele e jogos 3, 4 e 6 na casa do adversário — inclusive nas Finais, que não são em quadra neutra. Sua série continua jogo a jogo até sair o campeão; se preferir, use o botão no fim deste cartão para simular tudo de uma vez.</p>';
+          '<p class="muted" style="margin:0 0 14px;">Séries em melhor de 7: quem vencer 4 jogos avança. O mando de quadra é do time de melhor campanha na temporada regular, no formato 2-2-1-1-1: jogos 1, 2, 5 e 7 na casa dele e jogos 3, 4 e 6 na casa do adversário — inclusive nas Finais, que não são em quadra neutra. Os outros confrontos da fase avançam junto com a sua série, jogo a jogo, ao mesmo tempo; quando a sua série termina, as séries restantes da fase são concluídas automaticamente e a próxima fase começa — sem precisar simular uma por uma. Se preferir, use o botão no fim deste cartão para simular tudo de uma vez.</p>';
         ["R1", "CSF", "CF", "F"].forEach((round) => {
           const list = CAREER.series.filter((x) => x.round === round);
           if (!list.length) return;

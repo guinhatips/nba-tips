@@ -631,7 +631,7 @@
           </div>
           <div class="card" style="margin-top:14px;">
             <h3 class="section-title" style="font-size:1.3rem;">Modo Carreira</h3>
-            <p class="muted" style="margin:0 0 12px;">A temporada completa no formato real da NBA: <b class="gold">82 jogos</b> de temporada regular, os 30 times nas suas <b class="gold">conferências Leste e Oeste</b> de verdade, classificação completa, <b class="gold">play-in</b> (7º a 10º), playoffs em <b class="gold">séries melhor de 7</b>, Finais da NBA — e no fim, a premiação inteira da liga (MVP, Defensor do Ano, Sexto Homem, Novato, MIP, Técnico do Ano e Jogador Decisivo) decidida pelas estatísticas da SUA temporada, mais o <b class="gold">MVP das Finais</b>. Seu time entra na conferência que você escolher, com o mesmo draft de 5 titulares + técnico. E no mata-mata, de olho na primeira fila: em <b class="gold">TODO jogo, do play-in às Finais, tem famoso na torcida</b> — estrela de Hollywood, craque do futebol ou lenda aposentada da NBA — torcendo pelo seu time ou pelo rival. E antes de cada jogo do mata-mata tem <b class="gold">coletiva com o Shams Charania</b>: pelo menos 3 perguntas sobre o seu time e o adversário, cada uma com 3 respostas pra escolher em tons diferentes — provocar o rival, incentivar o elenco, zoar, respeitar — e a resposta vira <b class="gold">manchete no resumo pós-jogo</b> (provocar e ganhar vira lenda; provocar e perder vira meme), com entrevista especial se você for campeão de conferência e campeão da NBA. E ser campeão de conferência não encerra nada: o campeão do Leste e o campeão do Oeste se enfrentam nas <b class="gold">Finais da NBA</b> pelo título total da liga.</p>
+            <p class="muted" style="margin:0 0 12px;">A temporada completa no formato real da NBA: <b class="gold">82 jogos</b> de temporada regular, os 30 times nas suas <b class="gold">conferências Leste e Oeste</b> de verdade, classificação completa, <b class="gold">play-in</b> (7º a 10º), playoffs em <b class="gold">séries melhor de 7</b>, Finais da NBA — e no fim, a premiação inteira da liga (MVP, Defensor do Ano, Sexto Homem, Novato, MIP, Técnico do Ano e Jogador Decisivo) decidida pelas estatísticas da SUA temporada, mais o <b class="gold">MVP das Finais</b>. Seu time entra na conferência que você escolher, com o mesmo draft de 5 titulares + técnico. E no mata-mata, de olho na primeira fila: em <b class="gold">TODO jogo, do play-in às Finais, tem famoso na torcida</b> — estrela de Hollywood, craque do futebol ou lenda aposentada da NBA — torcendo pelo seu time ou pelo rival. E tem <b class="gold">coletiva com o Shams Charania</b> em um jogo de cada fase — um do play-in, um dos playoffs e um da final de conferência: pelo menos 3 perguntas sobre o seu time e o adversário, cada uma com 3 respostas pra escolher em tons diferentes — provocar o rival, incentivar o elenco, zoar, respeitar — e a resposta vira <b class="gold">manchete no resumo pós-jogo</b> (provocar e ganhar vira lenda; provocar e perder vira meme), com uma entrevista especial após vencer a conferência e outra após vencer a NBA. E ser campeão de conferência não encerra nada: o campeão do Leste e o campeão do Oeste se enfrentam nas <b class="gold">Finais da NBA</b> pelo título total da liga.</p>
             <div style="display:flex; gap:10px; flex-wrap:wrap;">
               <button class="btn primary" id="btn-career-open" type="button">Entrar no Modo Carreira</button>
             </div>
@@ -4271,11 +4271,15 @@
         });
       }
 
-      /* ---------- ENTREVISTA COM SHAMS CHARANIA (play-in, playoffs e Finais) ----------
+      /* ---------- ENTREVISTA COM SHAMS CHARANIA (play-in, playoffs e final de conferência) ----------
          Coletiva pré-jogo do mata-mata da carreira, no mesmo espírito do
          famoso na torcida: é só enfeite, não mexe em força, probabilidade
-         nem resultado — só na história que o jogo conta. Antes de TODO
-         jogo do usuário no play-in, nos playoffs e nas Finais, o Shams
+         nem resultado — só na história que o jogo conta. A coletiva é
+         rara, do jeito que o usuário pediu: só em UM jogo do play-in (o
+         primeiro dele), UM jogo dos playoffs (o jogo 1 das quartas de
+         conferência) e UM jogo da final de conferência (o jogo 1) —
+         semifinal de conferência e Finais da NBA NÃO têm coletiva
+         pré-jogo. Nesses jogos, o Shams
          (foto de verdade embutida em data URI, mesmo padrão dos famosos)
          faz pelo menos 3 perguntas sobre o time do usuário ou o
          adversário, e cada pergunta tem sempre 3 opções de resposta em
@@ -4288,18 +4292,21 @@
          e sorteadas de novo na hora, mesmo no meio da coletiva. Perguntas, tons e textos
          são sorteados na hora em que a coletiva é criada e ficam gravados
          no save (CAREER.shams.pre, amarrado à chave do jogo): recarregar
-         a página não troca a entrevista, mas o próximo jogo sorteia tudo
-         de novo — nenhuma entrevista se repete. As perguntas mudam
-         conforme o momento: play-in é pressão de jogo único; playoffs é
-         o duelo contra a estrela do rival; jogo de eliminação e jogo 7
-         são a faca no pescoço; final de conferência e Finais da NBA são
-         o título. O Shams também pode perguntar do famoso na torcida
+         a página não troca a entrevista, e a próxima coletiva só vem na
+         fase seguinte, sorteada de novo — nenhuma entrevista se repete.
+         Coletiva pendente de save antigo num jogo fora dessa regra (ex.:
+         semifinal ou Finais) é descartada na hora, sem manchete. As
+         perguntas mudam conforme o momento: play-in é pressão de jogo
+         único (no 9º x 10º, faca no pescoço); playoffs é o duelo contra
+         a estrela do rival; final de conferência é o título da
+         conferência. O Shams também pode perguntar do famoso na torcida
          (o MESMO famoso determinístico do cartão e da narração). A
          resposta escolhida de maior peso vira MANCHETE no resumo
          pós-jogo: provocar e ganhar vira lenda, provocar e perder vira
-         meme. E tem entrevista especial de campeão: ao ganhar a
-         conferência e ao ganhar a NBA, o Shams entrevista o usuário
-         sobre o título, o MVP das Finais, o desfile e a dinastia. */
+         meme. E tem entrevista especial de campeão, uma de cada: após
+         vencer a conferência e após vencer a NBA geral, o Shams
+         entrevista o usuário sobre o título, o MVP das Finais, o
+         desfile e a dinastia. */
       const CR_SHAMS_PHOTO = "data:image/webp;base64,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";
       const CR_SHAMS_TONES = {
         provocacao: { label: "Provocação", icon: "🔥" },
@@ -4907,7 +4914,7 @@
               if (!g || g.played || found || (g.a !== "YOU" && g.b !== "YOU")) return;
               const oppAbbr = g.a === "YOU" ? g.b : g.a;
               found = {
-                key: "playin-" + conf + "-" + which, stage: "playin", oppAbbr,
+                key: "playin-" + conf + "-" + which, stage: "playin", oppAbbr, piGame: which,
                 label: g.label, gameNo: 1, myW: 0, oppW: 0, started: false,
                 home: g.a === "YOU", elim: which !== "g1", clinch: false, game7: false,
                 celebs: crCelebsForGame("playin", oppAbbr, conf + "-" + which, false)
@@ -4933,14 +4940,28 @@
         }
         return null;
       }
-      /* cria (ou reaproveita) a coletiva do próximo jogo: o sorteio
-         acontece uma vez por jogo e fica no save — recarregar não troca
-         as perguntas, mas cada jogo novo sorteia tudo de novo */
+      /* em quais jogos tem coletiva pré-jogo — um por fase, como o
+         usuário pediu: o primeiro jogo dele no play-in (7º x 8º ou
+         9º x 10º; o jogo final do play-in, que é sempre o segundo dele,
+         não tem), o jogo 1 das quartas de conferência (o jogo dos
+         playoffs) e o jogo 1 da final de conferência. Semifinal de
+         conferência e Finais da NBA não têm coletiva pré-jogo — nas
+         Finais, a entrevista é só a de campeão, após o título */
+      function crShamsPreEligible(pc) {
+        if (!pc) return false;
+        if (pc.stage === "playin") return pc.piGame !== "g3";
+        if (pc.stage === "R1" || pc.stage === "CF") return pc.gameNo === 1;
+        return false;
+      }
+      /* cria (ou reaproveita) a coletiva do jogo da fase: o sorteio
+         acontece uma vez e fica no save — recarregar não troca as
+         perguntas. Fora dos jogos da regra acima não tem coletiva, e
+         uma pendente de save antigo é descartada sem manchete */
       function crShamsEnsurePre() {
         if (!CAREER) return null;
         if (!CAREER.shams) CAREER.shams = { pre: null, champ: null };
         const pc = crShamsPreContext();
-        if (!pc) {
+        if (!crShamsPreEligible(pc)) {
           if (CAREER.shams.pre) { CAREER.shams.pre = null; crSave(); }
           return null;
         }
@@ -5646,7 +5667,7 @@
           body.innerHTML =
             '<div class="card">' +
             '<h3 class="section-title" style="font-size:1.4rem;">Comece a sua temporada</h3>' +
-            '<p class="muted" style="margin:0 0 14px;">Formato igual ao da NBA: <b class="gold">82 jogos</b> de temporada regular, 30 times nas conferências de verdade, <b class="gold">play-in</b> entre 7º e 10º, playoffs em <b class="gold">melhor de 7</b> e a premiação completa da liga no fim — MVP, Defensor do Ano, Sexto Homem, Novato, MIP, Técnico do Ano, Jogador Decisivo e MVP das Finais — tudo calculado pelas estatísticas simuladas da sua temporada. Do play-in em diante é <b class="gold">obrigatório</b>: em todo jogo seu do mata-mata tem um <b class="gold">famoso na torcida</b> na primeira fila — torcendo pelo seu time ou pelo rival. Antes de cada jogo do mata-mata tem <b class="gold">coletiva com o Shams Charania</b> — pelo menos 3 perguntas, 3 respostas em tons diferentes pra escolher, e a resposta vira manchete no pós-jogo; campeão de conferência e campeão da NBA ganham entrevista especial. E o campeão do Leste enfrenta o campeão do Oeste nas Finais pelo título total da NBA.</p>' +
+            '<p class="muted" style="margin:0 0 14px;">Formato igual ao da NBA: <b class="gold">82 jogos</b> de temporada regular, 30 times nas conferências de verdade, <b class="gold">play-in</b> entre 7º e 10º, playoffs em <b class="gold">melhor de 7</b> e a premiação completa da liga no fim — MVP, Defensor do Ano, Sexto Homem, Novato, MIP, Técnico do Ano, Jogador Decisivo e MVP das Finais — tudo calculado pelas estatísticas simuladas da sua temporada. Do play-in em diante é <b class="gold">obrigatório</b>: em todo jogo seu do mata-mata tem um <b class="gold">famoso na torcida</b> na primeira fila — torcendo pelo seu time ou pelo rival. Tem <b class="gold">coletiva com o Shams Charania</b> em um jogo de cada fase — um do play-in, um dos playoffs e um da final de conferência — pelo menos 3 perguntas, 3 respostas em tons diferentes pra escolher, e a resposta vira manchete no pós-jogo; após vencer a conferência e após vencer a NBA, uma entrevista especial de campeão de cada. E o campeão do Leste enfrenta o campeão do Oeste nas Finais pelo título total da NBA.</p>' +
             '<p style="margin:0 0 8px; font-weight:700;">Em qual conferência o seu time joga?</p>' +
             '<div class="seg wrap" role="group" aria-label="Escolher a conferência do seu time" style="margin-bottom:16px;">' +
             '<button type="button" data-cr="conf-east" class="' + (CR_PENDING_CONF === "East" ? "on" : "") + '">Conferência Leste</button>' +

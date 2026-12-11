@@ -3483,7 +3483,14 @@
       /* 52 faixas de hip-hop (lista de 08/12/2026). Fila embaralhada a cada
          visita; faixa não repete no mesmo dia no mesmo aparelho até todas
          tocarem (localStorage com a data do dia). Volume começa em 80%,
-         passos de 10%, vale pra faixa atual e pras seguintes. */
+         passos de 10%, vale pra faixa atual e pras seguintes.
+         Correcao celular (10/12/2026): o player nao tinha tratamento de
+         erro nem vigia de faixa — quando o YouTube recusava um video no
+         celular, ele assumia a sequencia com sugestoes de outro ritmo e
+         propagandas (Magalu etc.), diferente do PC. Agora faixa com erro
+         e pulada e marcada, e um vigia confere a cada 500ms se o video
+         carregado e o da fila, recarregando a faixa certa se o YouTube
+         desviar: so toca hip-hop da playlist. */
       const PLAYLIST = [
         { id: "eDuRoPIOBjE", song: "Forever", artist: "Drake, Kanye West, Lil Wayne & Eminem" },
         { id: "np9Ub1LilKU", song: "Tyler Herro", artist: "Jack Harlow" },
@@ -3538,7 +3545,7 @@
         { id: "H58vbez_m4E", song: "Not Like Us", artist: "Kendrick Lamar" },
         { id: "m4_9TFeMfJE", song: "Paint The Town Red", artist: "Doja Cat" }
       ];
-      const MUSIC = { player: null, ready: false, queue: [], idx: -1, volume: 80, playing: false };
+      const MUSIC = { player: null, ready: false, queue: [], idx: -1, volume: 80, playing: false, failed: {}, drift: 0, errStreak: 0, wantPlay: false };
       function musicDayKey() {
         const d = new Date();
         return "nbacup_music_" + d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -3552,9 +3559,14 @@
       }
       function musicBuildQueue() {
         const played = musicPlayedToday();
-        let rest = shuffle(PLAYLIST.filter((t) => played.indexOf(t.id) < 0));
+        /* faixas que o YouTube recusou neste aparelho/sessao (bloqueadas
+           no celular, removidas etc.) ficam fora da fila — sem isso o
+           player travava nelas e o YouTube emendava sugestoes por conta
+           propria (foi dai que vieram musicas fora do hip-hop no celular) */
+        let rest = shuffle(PLAYLIST.filter((t) => played.indexOf(t.id) < 0 && !MUSIC.failed[t.id]));
         if (!rest.length) {
           try { localStorage.removeItem(musicDayKey()); } catch (e) {}
+          MUSIC.failed = {};
           rest = shuffle(PLAYLIST.slice());
         }
         MUSIC.queue = rest; MUSIC.idx = -1;
@@ -3572,6 +3584,8 @@
         if (!MUSIC.queue.length) return;
         MUSIC.idx = ((idx % MUSIC.queue.length) + MUSIC.queue.length) % MUSIC.queue.length;
         const t = MUSIC.queue[MUSIC.idx];
+        MUSIC.drift = 0;
+        if (autoplay) MUSIC.wantPlay = true;
         musicShowTrack(t);
         if (MUSIC.player && MUSIC.ready) {
           if (autoplay) MUSIC.player.loadVideoById(t.id); else MUSIC.player.cueVideoById(t.id);
@@ -3593,16 +3607,28 @@
           MUSIC.player = new YT.Player("yt-player", {
             width: "1", height: "1",
             host: "https://www.youtube-nocookie.com",
-            playerVars: { playsinline: 1, rel: 0, modestbranding: 1 },
+            playerVars: { playsinline: 1, rel: 0, modestbranding: 1, controls: 0, disablekb: 1, iv_load_policy: 3, fs: 0 },
             events: {
               onReady: (e) => {
                 MUSIC.ready = true;
                 e.target.setVolume(MUSIC.volume);
                 musicLoad(0, true);
               },
+              onError: (e) => {
+                /* video recusado pelo YouTube (comum no celular: faixa
+                   bloqueada pra incorporacao/aparelho) — antes o player
+                   ficava parado no erro e o YouTube assumia a sequencia
+                   com sugestoes e propagandas; agora a faixa e marcada
+                   e a fila pula sozinha pra proxima do hip-hop */
+                const t = MUSIC.queue[MUSIC.idx];
+                if (t) MUSIC.failed[t.id] = 1;
+                MUSIC.errStreak++;
+                if (MUSIC.errStreak <= MUSIC.queue.length) musicNext();
+              },
               onStateChange: (e) => {
                 if (e.data === YT.PlayerState.PLAYING) {
                   MUSIC.playing = true;
+                  MUSIC.errStreak = 0;
                   $("btn-music-play").textContent = "⏸";
                   const t = MUSIC.queue[MUSIC.idx];
                   if (t) musicMarkPlayed(t.id);
@@ -3625,18 +3651,48 @@
         if (head) head.appendChild(tag);
       }
       function musicToggle() {
-        if (!MUSIC.ready) { musicInitPlayer(); return; }
-        if (MUSIC.player.getPlayerState() === 1) MUSIC.player.pauseVideo();
+        if (!MUSIC.ready) { MUSIC.wantPlay = true; musicInitPlayer(); return; }
+        if (MUSIC.player.getPlayerState() === 1) { MUSIC.wantPlay = false; MUSIC.player.pauseVideo(); }
         else if (MUSIC.idx < 0) musicLoad(0, true);
-        else MUSIC.player.playVideo();
+        else { MUSIC.wantPlay = true; MUSIC.player.playVideo(); }
       }
       $("btn-music-play").addEventListener("click", musicToggle);
       $("btn-music-next").addEventListener("click", () => { if (!MUSIC.ready) musicInitPlayer(); else musicNext(); });
       $("btn-vol-down").addEventListener("click", () => musicSetVolume(MUSIC.volume - 10));
       $("btn-vol-up").addEventListener("click", () => musicSetVolume(MUSIC.volume + 10));
       setInterval(() => {
-        if (!MUSIC.ready || !MUSIC.player || !MUSIC.playing) return;
+        if (!MUSIC.ready || !MUSIC.player) return;
         try {
+          const t = MUSIC.queue[MUSIC.idx];
+          /* VIGIA ANTI-DESVIO: no celular, quando uma faixa falha ou o
+             player fica sem comando, o YouTube troca por conta propria
+             pra "proximo video sugerido" (outro ritmo, com propaganda
+             entre um e outro). Aqui, se o video carregado nao for a
+             faixa da fila e tiver duracao de musica (>75s — propaganda
+             e curta e fica por conta do proprio YouTube), a faixa certa
+             e recarregada na hora: so toca o que esta na playlist. */
+          if (t && MUSIC.playing && MUSIC.player.getVideoData) {
+            const vd = MUSIC.player.getVideoData();
+            const vid = vd && vd.video_id;
+            if (vid && vid !== t.id) {
+              if ((MUSIC.player.getDuration() || 0) > 75) {
+                MUSIC.drift++;
+                if (MUSIC.drift >= 3) {
+                  MUSIC.drift = 0;
+                  MUSIC.player.loadVideoById(t.id);
+                  MUSIC.player.setVolume(MUSIC.volume);
+                }
+              } else MUSIC.drift = 0;
+            } else MUSIC.drift = 0;
+          }
+          /* no celular o toque no play as vezes deixa a faixa so
+             "preparada" (autoplay barrado pelo navegador); enquanto a
+             intencao for tocar, o vigia aperta o play de novo */
+          if (MUSIC.wantPlay) {
+            const st = MUSIC.player.getPlayerState();
+            if (st === 5 || st === -1) MUSIC.player.playVideo();
+          }
+          if (!MUSIC.playing) return;
           const cur = MUSIC.player.getCurrentTime(), dur = MUSIC.player.getDuration();
           if (dur > 0) {
             $("music-elapsed").textContent = fmtMusicTime(cur);

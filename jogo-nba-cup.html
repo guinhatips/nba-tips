@@ -1640,6 +1640,9 @@
       const SLOT_ORDER = ["G", "G", "F", "F", "C"];
       const SLOT_COORDS = [ { x: 62, y: 52 }, { x: 238, y: 52 }, { x: 48, y: 128 }, { x: 252, y: 128 }, { x: 150, y: 168 } ];
 
+      /* contador de jogos restantes (fase de grupos da Copa e temporada
+         regular da carreira): total menos os já jogados/simulados */
+      function gamesLeftText(left) { return left === 1 ? "falta 1 jogo" : "faltam " + left + " jogos"; }
       function stageLabel(c) {
         if (c.stage === "group") return "Fase de grupos · jogo " + (c.groupRound + 1) + " de 4";
         if (c.stage === "qf") return "Quartas de final";
@@ -2389,7 +2392,8 @@
         if (!match) { showEnd(); return; }
         const opp = teamByAbbr(match.oppAbbr);
         $("hub-record").textContent = CAMP.wins + "V · " + CAMP.losses + "D";
-        $("hub-stage").textContent = match.label;
+        $("hub-stage").textContent = match.label + (CAMP.stage === "group" ? " · " + gamesLeftText(Math.max(0, 4 - CAMP.groupRound)) : "");
+        $("hub-next-label").textContent = "Próximo jogo" + (CAMP.stage === "group" ? " · " + gamesLeftText(Math.max(0, 4 - CAMP.groupRound)) + " de grupo" : "");
         $("hub-title").textContent = CAMP.stage === "group" ? CAMP.groups[CAMP.myGroup].name : "Mata-mata";
         const star = CAMP.myTeam.players.slice().sort((a, b) => b.rating - a.rating)[0];
         $("hub-me-face").innerHTML = teamBadgeHTML("lg");
@@ -5936,7 +5940,7 @@
       }
       function crPhaseLabel() {
         if (!CAREER) return "Temporada regular";
-        if (CAREER.phase === "regular") return "Temporada regular · jogo " + Math.min(82, CAREER.gameIdx + 1) + " de 82";
+        if (CAREER.phase === "regular") return "Temporada regular · jogo " + Math.min(82, CAREER.gameIdx + 1) + " de 82 · " + gamesLeftText(Math.max(0, 82 - CAREER.gameIdx));
         if (CAREER.phase === "playin") return "Play-in";
         if (CAREER.phase === "playoffs") return { R1: "Quartas de conferência", CSF: "Semifinais de conferência", CF: "Finais de conferência", F: "Finais da NBA" }[CAREER.poRound] || "Playoffs";
         return "Temporada encerrada";
@@ -5997,7 +6001,7 @@
         const p = winProb(CAREER.myTeam, opp, "regular");
         const venue = fx.home ? "Arena do seu time · Sua casa" : (ARENAS[fx.opp] ? ARENAS[fx.opp].arena + " · " + ARENAS[fx.opp].city : opp.city);
         const star = opp.players.slice().sort((a, b) => b.rating - a.rating)[0];
-        let html = '<div class="card matchup"><span class="tag">Próximo jogo · ' + (CAREER.gameIdx + 1) + " de 82 · " + (fx.home ? "em casa" : "fora de casa") + '</span>' +
+        let html = '<div class="card matchup"><span class="tag">Próximo jogo · ' + (CAREER.gameIdx + 1) + " de 82 · " + gamesLeftText(Math.max(0, 82 - CAREER.gameIdx)) + " · " + (fx.home ? "em casa" : "fora de casa") + '</span>' +
           '<div class="vs-row"><div class="vs-side"><div class="vs-logo">' + teamBadgeHTML("lg") + '</div><div class="tname">' + esc(CAREER.myTeam.name) + '</div><div class="faint">★ ' + esc(CAREER.myTeam.players.slice().sort((a, b) => b.rating - a.rating)[0].name) + " · Média " + crF1(teamStrength(CAREER.myTeam)) + "</div></div>" +
           '<div class="vs">×</div>' +
           '<div class="vs-side"><div class="vs-logo">' + logoHTML(fx.opp, true) + '</div><div class="tname">' + esc(opp.name) + '</div><div class="faint">★ ' + esc(star.name) + " · Média " + crF1(teamStrength(opp)) + "</div></div></div>" +

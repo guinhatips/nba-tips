@@ -631,7 +631,7 @@
           </div>
           <div class="card" style="margin-top:14px;">
             <h3 class="section-title" style="font-size:1.3rem;">Modo Carreira</h3>
-            <p class="muted" style="margin:0 0 12px;">A temporada completa no formato real da NBA: <b class="gold">82 jogos</b> de temporada regular, os 30 times nas suas <b class="gold">conferências Leste e Oeste</b> de verdade, classificação completa, <b class="gold">play-in</b> (7º a 10º), playoffs em <b class="gold">séries melhor de 7</b>, Finais da NBA — e no fim, a premiação inteira da liga (MVP, Defensor do Ano, Sexto Homem, Novato, MIP, Técnico do Ano e Jogador Decisivo) decidida pelas estatísticas da SUA temporada, mais o <b class="gold">MVP das Finais</b>. Seu time entra na conferência que você escolher, com o mesmo draft de 5 titulares + técnico. E no mata-mata, de olho na primeira fila: em <b class="gold">TODO jogo, do play-in às Finais, tem famoso na torcida</b> — estrela de Hollywood, craque do futebol ou lenda aposentada da NBA — torcendo pelo seu time ou pelo rival. E ser campeão de conferência não encerra nada: o campeão do Leste e o campeão do Oeste se enfrentam nas <b class="gold">Finais da NBA</b> pelo título total da liga.</p>
+            <p class="muted" style="margin:0 0 12px;">A temporada completa no formato real da NBA: <b class="gold">82 jogos</b> de temporada regular, os 30 times nas suas <b class="gold">conferências Leste e Oeste</b> de verdade, classificação completa, <b class="gold">play-in</b> (7º a 10º), playoffs em <b class="gold">séries melhor de 7</b>, Finais da NBA — e no fim, a premiação inteira da liga (MVP, Defensor do Ano, Sexto Homem, Novato, MIP, Técnico do Ano e Jogador Decisivo) decidida pelas estatísticas da SUA temporada, mais o <b class="gold">MVP das Finais</b>. Seu time entra na conferência que você escolher, com o mesmo draft de 5 titulares + técnico. E no mata-mata, de olho na primeira fila: em <b class="gold">TODO jogo, do play-in às Finais, tem famoso na torcida</b> — estrela de Hollywood, craque do futebol ou lenda aposentada da NBA — torcendo pelo seu time ou pelo rival. E antes de cada jogo do mata-mata tem <b class="gold">coletiva com o Shams Charania</b>: pelo menos 3 perguntas sobre o seu time e o adversário, cada uma com 3 respostas pra escolher em tons diferentes — provocar o rival, incentivar o elenco, zoar, respeitar — e a resposta vira <b class="gold">manchete no resumo pós-jogo</b> (provocar e ganhar vira lenda; provocar e perder vira meme), com entrevista especial se você for campeão de conferência e campeão da NBA. E ser campeão de conferência não encerra nada: o campeão do Leste e o campeão do Oeste se enfrentam nas <b class="gold">Finais da NBA</b> pelo título total da liga.</p>
             <div style="display:flex; gap:10px; flex-wrap:wrap;">
               <button class="btn primary" id="btn-career-open" type="button">Entrar no Modo Carreira</button>
             </div>
@@ -3841,7 +3841,7 @@
           myTeam: mine, conf: CR_PENDING_CONF, records, stats: {},
           schedule: crBuildSchedule(CR_PENDING_CONF), gameIdx: 0, aiGames: 0,
           phase: "regular", playin: null, series: [], poRound: null,
-          champion: null, finalsMVP: null, awards: null, lastResult: null,
+          champion: null, finalsMVP: null, awards: null, lastResult: null, shams: { pre: null, champ: null },
           historyRecorded: false, startedAt: Date.now()
         };
         CR_STAND_TAB = CR_PENDING_CONF;
@@ -4271,6 +4271,613 @@
         });
       }
 
+      /* ---------- ENTREVISTA COM SHAMS CHARANIA (play-in, playoffs e Finais) ----------
+         Coletiva pré-jogo do mata-mata da carreira, no mesmo espírito do
+         famoso na torcida: é só enfeite, não mexe em força, probabilidade
+         nem resultado — só na história que o jogo conta. Antes de TODO
+         jogo do usuário no play-in, nos playoffs e nas Finais, o Shams
+         (foto de verdade embutida em data URI, mesmo padrão dos famosos)
+         faz pelo menos 3 perguntas sobre o time do usuário ou o
+         adversário, e cada pergunta tem sempre 3 opções de resposta em
+         tons diferentes — provocar o rival, falar do meu time, incentivar
+         o elenco, ser humilde, zoar, respeitar. Perguntas, tons e textos
+         são sorteados na hora em que a coletiva é criada e ficam gravados
+         no save (CAREER.shams.pre, amarrado à chave do jogo): recarregar
+         a página não troca a entrevista, mas o próximo jogo sorteia tudo
+         de novo — nenhuma entrevista se repete. As perguntas mudam
+         conforme o momento: play-in é pressão de jogo único; playoffs é
+         o duelo contra a estrela do rival; jogo de eliminação e jogo 7
+         são a faca no pescoço; final de conferência e Finais da NBA são
+         o título. O Shams também pode perguntar do famoso na torcida
+         (o MESMO famoso determinístico do cartão e da narração). A
+         resposta escolhida de maior peso vira MANCHETE no resumo
+         pós-jogo: provocar e ganhar vira lenda, provocar e perder vira
+         meme. E tem entrevista especial de campeão: ao ganhar a
+         conferência e ao ganhar a NBA, o Shams entrevista o usuário
+         sobre o título, o MVP das Finais, o desfile e a dinastia. */
+      const CR_SHAMS_PHOTO = "data:image/webp;base64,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";
+      const CR_SHAMS_TONES = {
+        provocacao: { label: "Provocar o rival", icon: "🔥" },
+        meutime: { label: "Falar do meu time", icon: "💪" },
+        incentivo: { label: "Incentivar o elenco", icon: "📣" },
+        humildade: { label: "Humildade", icon: "🙏" },
+        zoacao: { label: "Zoação", icon: "😂" },
+        respeito: { label: "Respeito", icon: "🤝" }
+      };
+      function crShamsFaceHTML(size) {
+        return '<span class="face ' + (size || "md") + '"><span class="face-init">SC</span>' +
+          '<img src="' + CR_SHAMS_PHOTO + '" alt="Foto de Shams Charania" loading="lazy" onerror="this.remove();" /></span>';
+      }
+      function crShamsFill(tpl, ctx) {
+        let out = String(tpl);
+        ["opp", "star", "myStar", "myTeam", "celeb", "conf", "score", "gameNo", "coach", "fmvp"].forEach((k) => {
+          out = out.split("{" + k + "}").join(ctx[k] == null ? "" : String(ctx[k]));
+        });
+        return out;
+      }
+      /* perguntas por momento do mata-mata ({opp} rival, {star} estrela
+         do rival, {myStar} estrela do usuário, {celeb} famoso na torcida) */
+      const CR_SHAMS_Q = {
+        playin: [
+          "Play-in é jogo único, sem margem pra erro. Como seu time lida com essa pressão contra o {opp}?",
+          "Uma derrota hoje pode encerrar a temporada. O que você diz pro elenco antes de entrar em quadra?",
+          "Muita gente diz que time de play-in não assusta ninguém nos playoffs. Seu time é exceção?",
+          "Foram 82 jogos pra chegar até aqui. Era pra ter garantido a vaga direta ou o caminho difícil fortalece?",
+          "A torcida tá ansiosa e a imprensa tá em cima. Quem do seu elenco aguenta esse holofote hoje?",
+          "Play-in é loteria ou o melhor time sempre passa? O que você acha, sinceramente?",
+          "O {star} pode decidir esse jogo sozinho. Qual é o plano pra ele num jogo só?"
+        ],
+        playoffs: [
+          "Playoff é outro esporte: a defesa aperta e o jogo fica físico. Seu time tá pronto pra essa guerra contra o {opp}?",
+          "Série em melhor de 7 é xadrez. Qual é o primeiro movimento do seu time nessa série?",
+          "Qual é o ponto fraco do {opp} que seu time vai atacar sem dó?",
+          { q: "A série tá {score} pra você. O que muda daqui pra frente?", when: "started" },
+          { q: "Jogar em casa, com a sua torcida empurrando, muda o quê num jogo de playoff?", when: "home" },
+          { q: "Fora de casa, com a arena do {opp} contra você: como calar essa torcida?", when: "away" },
+          "Quem é o jogador do seu elenco que ninguém tá falando, mas vai decidir essa série?",
+          "Muita gente já escolheu o favorito dessa série. Seu time liga pra isso?"
+        ],
+        rival: [
+          "O duelo entre {myStar} e {star} promete decidir tudo. Quem leva essa, na sua opinião?",
+          "O {star} vem voando. Dobrar a marcação nele ou deixar ele fazer os pontos dele e parar o resto?",
+          "Se você pudesse tirar um jogador do {opp} hoje, era o {star} mesmo ou tem alguém mais perigoso?",
+          "O {opp} é um time de estrela só ou o elenco inteiro preocupa?",
+          "O que o {star} faz que mais tira seu sono antes do jogo?",
+          "Na temporada regular vocês já se enfrentaram. O que você aprendeu do {opp} que vai usar agora?"
+        ],
+        myteam: [
+          "O {myStar} é o rosto do seu time. Ele já tá no nível dos grandes nomes da liga?",
+          "Esse time foi montado por você, peça por peça. Essa é a melhor versão dele?",
+          "O que esse elenco tem que os outros times não têm?",
+          "Seu técnico preparou algo especial pra hoje ou é o básico bem feito?",
+          "Qual é a maior força do seu time quando o jogo aperta no último quarto?",
+          "Se o jogo for decidido na última posse, a bola vai pra mão de quem?"
+        ],
+        elim: [
+          "Hoje é vencer ou ir pra casa. Como se joga com a faca no pescoço?",
+          "Se perder hoje, a temporada acaba. O que você não quer deixar em quadra de jeito nenhum?",
+          "O {opp} pode fechar tudo hoje. Qual é a mensagem pro vestiário antes do jogo?",
+          "Time encurralado é o mais perigoso. Seu time morde ou aceita o destino?",
+          "Eliminação à vista muda a rotação? Hoje vale tudo, sem pensar no amanhã?",
+          "Quem do seu elenco você quer com a bola na mão se o jogo for pra última posse valendo a temporada?"
+        ],
+        game7: [
+          "Jogo 7. Não existe amanhã. Quem do seu time pede a bola na última posse?",
+          "Jogo 7 separa lenda de figurante. Seu elenco tá pronto pra virar lenda?",
+          "Tudo que aconteceu na série não vale nada hoje. Como você prepara o time pra guerra final?",
+          "Jogo 7 contra o {opp}, com o {star} do outro lado. É o maior jogo da sua carreira até aqui?",
+          "Tem gente que foge de jogo 7 e tem gente que nasceu pra ele. Seu time é de qual tipo?"
+        ],
+        clinch: [
+          "Hoje seu time pode fechar a série. Qual é o recado pro {opp} antes da bola subir?",
+          "Uma vitória separa seu time da próxima fase. Ansiedade ou confiança no vestiário?",
+          "Fechar série é o jogo mais difícil, dizem os veteranos. Seu time sabe disso?",
+          "O {opp} vai jogar desesperado hoje. Como não cair na armadilha de relaxar?",
+          "Já dá pra pensar na próxima fase ou quem pensa nisso tropeça?"
+        ],
+        cf: [
+          "Final de conferência: o título do {conf} tá logo ali. Seu time sente o peso ou sente o cheiro do troféu?",
+          "Do outro lado, o {star} quer a mesma vaga nas Finais. Por que seu time merece mais?",
+          "Ganhar a conferência já é história. Mas você só comemora de verdade com o anel, certo?",
+          "Quem passar daqui enfrenta o campeão do outro lado. Seu time já se vê nas Finais da NBA?",
+          "Final de conferência é onde os grandes se separam dos bons. Seu elenco é grande?",
+          "O que esse grupo precisa fazer hoje pra dar o passo que falta rumo às Finais?"
+        ],
+        finals: [
+          "Finais da NBA, jogo {gameNo}. O troféu tá na arena. O que passa na cabeça antes da bola subir?",
+          "Campeão do {conf} contra o campeão do outro lado. Quem é o melhor time da liga, afinal?",
+          "O {star} pode entrar pra história se levar esse título. Como impedir isso?",
+          "Anel no dedo muda a carreira de todo mundo. Seu elenco entende o tamanho disso aqui?",
+          "Finais não perdoam erro bobo. Qual é o detalhe que decide um título?",
+          "A torcida já sonha com o desfile. Como manter o foco com o troféu tão perto?"
+        ],
+        celebAgainst: [
+          "{celeb} tá na primeira fila hoje e disse que vai torcer contra você. O que você responde?",
+          "Vi que {celeb} veio torcer pelo {opp} hoje. Isso te motiva ou te irrita?",
+          "{celeb} na arquibancada, contra você. Vai ter recado pra primeira fila se ganhar?",
+          "A câmera vai mostrar {celeb} o jogo inteiro torcendo pelo rival. Como ignorar isso?"
+        ],
+        celebFor: [
+          "{celeb} veio torcer pelo seu time hoje, na primeira fila. Isso pesa a favor ou vira pressão?",
+          "Vi {celeb} na arquibancada do seu lado hoje. Já rolou um aceno pra primeira fila?",
+          "{celeb} escolheu torcer por você hoje. Vai ter dedicatória se ganhar?",
+          "Com {celeb} vibrando pelo seu time, a arena fica mais quente ou é só enfeite?"
+        ]
+      };
+      /* respostas da coletiva pré-jogo, por tom — o sorteio mistura os
+         tons, então cada pergunta oferece jeitos bem diferentes de responder */
+      const CR_SHAMS_ANSWERS = {
+        provocacao: [
+          "O {opp} pode se preparar: hoje a gente vai passar por cima. Sem dó.",
+          "Respeito o {star}, mas ele vai precisar de muito mais que nome pra ganhar da gente.",
+          "Eles que tragam o melhor deles. A gente traz o nosso — e sobra.",
+          "Se o {opp} acha que vai ser fácil, vai ter uma surpresa bem desagradável.",
+          "A gente não veio pra participar. Veio pra mandar o {opp} pra casa.",
+          "Pode anotar aí, Shams: hoje quem manda na quadra somos nós.",
+          "O {star} é craque, mas craque também perde. E hoje ele perde.",
+          "Eles têm a torcida, têm o nome... e vão ter a derrota também."
+        ],
+        meutime: [
+          "Meu time tá pronto. A gente trabalhou a temporada inteira pra esse momento.",
+          "Confio em cada um dos meus jogadores. Esse elenco é especial.",
+          "O {myStar} tá num nível absurdo, e o grupo inteiro acompanha ele.",
+          "A gente sabe quem a gente é: um time que não foge de jogo grande.",
+          "Nosso vestiário tá fechado, focado e faminto. Isso ganha jogo.",
+          "Esse time foi montado pra isso aqui. Hoje a gente prova.",
+          "Ninguém aqui chegou por acaso. Esse grupo merece esse palco."
+        ],
+        incentivo: [
+          "Falei pro elenco: joguem soltos, joguem juntos, joguem por vocês.",
+          "Cada um aqui merece estar nesse palco. Agora é só competir.",
+          "Não precisa de herói hoje. Precisa dos cinco jogando como um só.",
+          "A gente chegou junto até aqui e vai sair junto daqui — com a vitória.",
+          "Confiança total no grupo. Eles sabem o que fazer quando a bola subir.",
+          "O recado foi simples: coragem. Quem joga com medo já perdeu."
+        ],
+        humildade: [
+          "Um jogo de cada vez. O {opp} é forte e a gente sabe disso.",
+          "Não tem favorito aqui. Quem errar menos, ganha.",
+          "A gente respeita o momento e só pensa em fazer o nosso trabalho.",
+          "Nada de promessa. A gente fala dentro de quadra.",
+          "Chegar até aqui já é grande. Agora é competir com humildade e coragem.",
+          "Cabeça baixa, trabalho alto. É assim que esse time funciona."
+        ],
+        zoacao: [
+          "Shams, você já pode ir escrevendo a manchete. Eu deixo você escolher o título depois.",
+          "Trouxe a pipoca? Porque hoje tem espetáculo — e o {opp} é só plateia.",
+          "Eles podem trazer a torcida inteira. A gente traz o placar.",
+          "Pergunta pro {opp} se eles trouxeram lenço. Vão precisar.",
+          "Hoje eu só peço uma coisa: não pisca, Shams. Você vai perder o melhor.",
+          "Se o {star} quiser autógrafo do {myStar}, pede antes do jogo. Depois ele vai estar ocupado.",
+          "Eu ia falar do plano de jogo, mas aí estraga a surpresa do {opp}."
+        ],
+        respeito: [
+          "O {opp} é um time gigante, com o {star} jogando demais. Vai ser uma guerra boa.",
+          "Respeito total pelo rival. É por isso que ganhar deles vale tanto.",
+          "Playoff é isso: dois times grandes se respeitando e se batendo.",
+          "O {star} é um dos melhores da liga. Enfrentar ele é um privilégio.",
+          "Que vença o melhor — e a gente vai fazer de tudo pra ser a gente.",
+          "Ninguém chega até aqui por sorte, nem eles, nem a gente."
+        ]
+      };
+      /* manchete do resumo pós-jogo, pelo tom da resposta de maior peso
+         e pelo resultado: provocar e ganhar vira lenda, provocar e
+         perder vira meme */
+      const CR_SHAMS_HEADLINES = {
+        provocacao: {
+          won: [
+            "PROMETEU E CUMPRIU: provocou o {opp} na coletiva do Shams e venceu em quadra — virou lenda.",
+            "A provocação virou profecia: falou antes do jogo, ganhou depois. O {opp} ouviu e sofreu."
+          ],
+          lost: [
+            "A PROVOCAÇÃO SAIU PELA CULATRA: falou na coletiva do Shams, perdeu em quadra — meme pronto nas redes.",
+            "Falou demais: a provocação ao {opp} envelheceu mal e virou piada depois da derrota."
+          ]
+        },
+        zoacao: {
+          won: [
+            "ZOOU E GANHOU: a resenha na coletiva do Shams virou o clima da vitória sobre o {opp}.",
+            "Risada com troféu parcial: zoou antes, venceu depois. A torcida adorou."
+          ],
+          lost: [
+            "A ZOAÇÃO VOLTOU: brincou na coletiva do Shams e o {opp} respondeu no placar.",
+            "Quem ri por último... não foi você: a zoação pré-jogo virou meme após a derrota."
+          ]
+        },
+        meutime: {
+          won: [
+            "CONFIANÇA QUE VIRA MANCHETE: exaltou o próprio time na coletiva do Shams e o time respondeu com vitória.",
+            "Ele avisou: o elenco especial apareceu em quadra e derrubou o {opp}."
+          ],
+          lost: [
+            "A CONFIANÇA NÃO BASTOU: elogiou o time na coletiva do Shams, mas o {opp} levou o jogo.",
+            "Discurso bonito, placar feio: a exaltação ao elenco não virou vitória."
+          ]
+        },
+        incentivo: {
+          won: [
+            "O ELENCO RESPONDEU: o incentivo na coletiva do Shams virou energia na vitória sobre o {opp}.",
+            "Mensagem recebida: o grupo jogou junto, como prometido, e venceu."
+          ],
+          lost: [
+            "INCENTIVO SEM PRÊMIO: motivou o elenco na coletiva do Shams, mas a vitória não veio.",
+            "O discurso foi de união; o placar, de derrota pro {opp}."
+          ]
+        },
+        humildade: {
+          won: [
+            "HUMILDADE DE VENCEDOR: sem promessa na coletiva do Shams, com vitória em quadra.",
+            "Cabeça baixa, placar alto: a postura humilde virou manchete depois de bater o {opp}."
+          ],
+          lost: [
+            "CAIU DE PÉ: humildade na coletiva do Shams e luta até o fim, mas o {opp} venceu.",
+            "Sem desculpa e sem manchete polêmica: perdeu respeitando o momento."
+          ]
+        },
+        respeito: {
+          won: [
+            "RESPEITOU E VENCEU: elogiou o {opp} na coletiva do Shams e ganhou a guerra em quadra.",
+            "Classe de campeão: respeito ao rival antes, vitória depois."
+          ],
+          lost: [
+            "RESPEITOU O GIGANTE E CAIU: o {opp} confirmou em quadra o elogio da coletiva do Shams.",
+            "Elogiou o rival, lutou até o fim e perdeu. Manchete de respeito, placar de derrota."
+          ]
+        }
+      };
+      /* entrevista de campeão: perguntas por tema (título, MVP das
+         Finais, desfile, dinastia...) e respostas no clima de troféu */
+      const CR_SHAMS_CHAMP_Q = {
+        conf: [
+          ["Campeão do {conf}! O que esse título de conferência significa pro seu time?",
+           "Você levantou o troféu do {conf}. Já caiu a ficha ou ainda parece sonho?"],
+          ["Você derrubou o {opp} pra chegar aqui. Qual foi o momento em que você soube que era de vocês?",
+           "A série contra o {opp} foi uma guerra. O que esse grupo mostrou nela?"],
+          ["Agora vem o campeão do outro lado nas Finais da NBA. Já tá pensando neles ou hoje é só comemorar?",
+           "Falta um passo pro anel. Seu time tá pronto pra série da vida?"],
+          ["O {myStar} foi gigante nessa campanha. Ele é o melhor jogador da conferência hoje?",
+           "A torcida já fala em desfile. Segura a ansiedade ou deixa o povo sonhar?"]
+        ],
+        nba: [
+          ["CAMPEÃO DA NBA! Qual é a sensação de levantar o troféu, campeão?",
+           "Você montou esse time peça por peça e virou campeão da NBA. Pra quem vai esse anel?"],
+          ["{fmvp} foi o MVP das Finais. Ele carregou esse time ou o título é do grupo inteiro?",
+           "O {fmvp} decidiu as Finais. Ele entrou pra história hoje?"],
+          ["E o desfile, campeão? A cidade já pode se preparar pra festa?",
+           "Como vai ser a comemoração desse título? A torcida merece o quê?"],
+          ["Isso aqui é começo de dinastia ou um título pra guardar pra sempre?",
+           "O {opp} lutou até o fim. O que você diz pra eles agora, de campeão pra vice?"]
+        ]
+      };
+      const CR_SHAMS_CHAMP_ANSWERS = {
+        provocacao: [
+          "Pode avisar a liga inteira: o trono tem dono, e somos nós.",
+          "Quem duvidou da gente, anota aí: CAMPEÃO.",
+          "O {opp} tentou. Tentou bastante. Mas o troféu é nosso."
+        ],
+        meutime: [
+          "Esse grupo é histórico. Cada um aqui merece esse momento.",
+          "Montei esse time acreditando nisso aqui. Eles provaram tudo.",
+          "Esse elenco vai ser lembrado pra sempre. Eu só tenho orgulho."
+        ],
+        incentivo: [
+          "Falei pra eles: vocês são campeões pra sempre agora. Ninguém tira isso.",
+          "Esse elenco se recusou a perder. Orgulho é a palavra.",
+          "Cada um aqui sacrificou algo pelo grupo. O troféu é de todos."
+        ],
+        humildade: [
+          "A gente só fez o trabalho, um jogo de cada vez. E deu certo.",
+          "Título não sobe à cabeça. A gente sabe o quanto foi difícil.",
+          "Sem promessa, sem soberba. Só trabalho — e o troféu veio."
+        ],
+        zoacao: [
+          "Shams, pode postar aí: É CAMPEÃO! Eu deixo você dar a notícia.",
+          "O desfile vai ser tão grande que até o {opp} vai querer assistir.",
+          "Alguém avisa o {opp} que a festa é nossa — mas eles podem olhar de longe."
+        ],
+        respeito: [
+          "Respeito enorme pelo {opp}. Eles fizeram a gente merecer esse título.",
+          "Ganhar de um time gigante torna tudo maior. Obrigado pela guerra.",
+          "O {opp} honrou a série. Esse título vale mais por causa deles."
+        ]
+      };
+      const CR_SHAMS_CHAMP_HEADLINES = {
+        provocacao: "CAMPEÃO E PROVOCADOR: levantou o troféu e ainda mandou recado pra liga inteira na entrevista do Shams.",
+        meutime: "O ARQUITETO DO TÍTULO: exaltou o elenco campeão na entrevista do Shams.",
+        incentivo: "ORGULHO DE CAMPEÃO: a entrevista do Shams virou homenagem ao elenco.",
+        humildade: "CAMPEÃO SEM SOBERBA: humildade de troféu na mão na entrevista do Shams.",
+        zoacao: "CAMPEÃO RESENHA: levantou o troféu e ainda zoou na entrevista do Shams.",
+        respeito: "CLASSE DE CAMPEÃO: respeito ao rival até na hora do troféu."
+      };
+      /* monta as 3 opções de uma pergunta: 3 tons diferentes sorteados,
+         textos sorteados do banco do tom, sem repetir texto na entrevista */
+      function crShamsOptions(ctx, answerPools, usedTexts) {
+        const tones = shuffle(Object.keys(CR_SHAMS_TONES)).slice(0, 3);
+        return tones.map((tone) => {
+          const pool = answerPools[tone] || [];
+          let text = "";
+          for (let i = 0; i < 12 && !text; i++) {
+            const cand = crShamsFill(pool[Math.floor(Math.random() * pool.length)], ctx);
+            if (!usedTexts.has(cand)) text = cand;
+          }
+          if (!text) text = crShamsFill(pool[0], ctx);
+          usedTexts.add(text);
+          return { tone, text };
+        });
+      }
+      function crShamsBuildQuestions(ctx, questionTexts, answerPools) {
+        const usedTexts = new Set();
+        const questions = questionTexts.map((q) => ({ q, options: crShamsOptions(ctx, answerPools, usedTexts), answer: null }));
+        /* garante que sempre exista uma opção quente (provocar ou zoar)
+           em algum lugar da coletiva — é ela que rende a manchete */
+        const hasHot = questions.some((qq) => qq.options.some((o) => o.tone === "provocacao" || o.tone === "zoacao"));
+        if (!hasHot && questions.length) {
+          const pool = answerPools.provocacao;
+          let text = "";
+          for (let i = 0; i < 12 && !text; i++) {
+            const cand = crShamsFill(pool[Math.floor(Math.random() * pool.length)], ctx);
+            if (!usedTexts.has(cand)) text = cand;
+          }
+          questions[0].options[0] = { tone: "provocacao", text: text || crShamsFill(pool[0], ctx) };
+        }
+        return questions;
+      }
+      function crShamsPickQuestion(pool, ctx, usedQ) {
+        const avail = pool.filter((item) => {
+          if (typeof item === "string") return true;
+          if (item.when === "started") return !!ctx.started;
+          if (item.when === "home") return !!ctx.home;
+          if (item.when === "away") return !ctx.home;
+          return true;
+        }).map((item) => crShamsFill(typeof item === "string" ? item : item.q, ctx))
+          .filter((q) => !usedQ.has(q));
+        if (!avail.length) return null;
+        const q = avail[Math.floor(Math.random() * avail.length)];
+        usedQ.add(q);
+        return q;
+      }
+      function crShamsTemplateCtx(oppAbbr, extra) {
+        const opp = crTeam(oppAbbr);
+        const star = opp.players.slice().sort((a, b) => b.rating - a.rating)[0];
+        const myStar = CAREER.myTeam.players.slice().sort((a, b) => b.rating - a.rating)[0];
+        const ctx = {
+          opp: opp.name, star: star ? star.name : "astro do rival",
+          myStar: myStar ? myStar.name : "seu astro", myTeam: CAREER.myTeam.name,
+          conf: CR_CONF_NAME[CAREER.conf], coach: CAREER.myTeam.coach ? CAREER.myTeam.coach.name : "seu técnico",
+          fmvp: CAREER.finalsMVP || "O MVP das Finais", celeb: "", score: "", gameNo: 1,
+          started: false, home: false
+        };
+        Object.assign(ctx, extra || {});
+        return ctx;
+      }
+      /* qual é o próximo jogo do usuário no mata-mata (mesma leitura do
+         cartão do famoso): play-in ou série dos playoffs/Finais */
+      function crShamsPreContext() {
+        if (!CAREER) return null;
+        if (CAREER.phase === "playin") {
+          let found = null;
+          ["East", "West"].forEach((conf) => {
+            const pi = CAREER.playin && CAREER.playin[conf];
+            if (!pi || found) return;
+            ["g1", "g2", "g3"].forEach((which) => {
+              const g = pi[which];
+              if (!g || g.played || found || (g.a !== "YOU" && g.b !== "YOU")) return;
+              const oppAbbr = g.a === "YOU" ? g.b : g.a;
+              found = {
+                key: "playin-" + conf + "-" + which, stage: "playin", oppAbbr,
+                label: g.label, gameNo: 1, myW: 0, oppW: 0, started: false,
+                home: g.a === "YOU", elim: which !== "g1", clinch: false, game7: false,
+                celebs: crCelebsForGame("playin", oppAbbr, conf + "-" + which, false)
+              };
+            });
+          });
+          return found;
+        }
+        if (CAREER.phase === "playoffs") {
+          const us = CAREER.series.find((x) => x.round === CAREER.poRound && !x.done && (x.a === "YOU" || x.b === "YOU"));
+          if (!us) return null;
+          const oppAbbr = us.a === "YOU" ? us.b : us.a;
+          const myW = us.a === "YOU" ? us.wa : us.wb;
+          const oppW = us.a === "YOU" ? us.wb : us.wa;
+          return {
+            key: us.id + "-g" + (us.playedGames + 1), stage: us.round, oppAbbr,
+            label: us.roundLabel + " · Jogo " + (us.playedGames + 1) + " da série (" + myW + " × " + oppW + ")",
+            gameNo: us.playedGames + 1, myW, oppW, started: us.playedGames > 0,
+            home: crHomeForGame(us, us.playedGames + 1) === "YOU",
+            elim: oppW >= 3, clinch: myW >= 3 && oppW < 3, game7: myW >= 3 && oppW >= 3,
+            celebs: crCelebsForGame(us.round, oppAbbr, us.id + "-g" + (us.playedGames + 1), us.wa >= 3 || us.wb >= 3)
+          };
+        }
+        return null;
+      }
+      /* cria (ou reaproveita) a coletiva do próximo jogo: o sorteio
+         acontece uma vez por jogo e fica no save — recarregar não troca
+         as perguntas, mas cada jogo novo sorteia tudo de novo */
+      function crShamsEnsurePre() {
+        if (!CAREER) return null;
+        if (!CAREER.shams) CAREER.shams = { pre: null, champ: null };
+        const pc = crShamsPreContext();
+        if (!pc) {
+          if (CAREER.shams.pre) { CAREER.shams.pre = null; crSave(); }
+          return null;
+        }
+        if (CAREER.shams.pre && CAREER.shams.pre.key === pc.key) return CAREER.shams.pre;
+        const celeb = pc.celebs && pc.celebs.length ? pc.celebs[0] : null;
+        const ctx = crShamsTemplateCtx(pc.oppAbbr, {
+          celeb: celeb ? celeb.name : "", score: pc.myW + " a " + pc.oppW,
+          gameNo: pc.gameNo, started: pc.started, home: pc.home
+        });
+        const usedQ = new Set();
+        /* pergunta 1: o momento (pressão do play-in, faca no pescoço,
+           jogo 7, fechar a série, título...) */
+        const sitPool = pc.game7 ? CR_SHAMS_Q.game7
+          : pc.elim ? CR_SHAMS_Q.elim
+          : pc.clinch ? CR_SHAMS_Q.clinch
+          : pc.stage === "playin" ? CR_SHAMS_Q.playin
+          : pc.stage === "CF" ? CR_SHAMS_Q.cf
+          : pc.stage === "F" ? CR_SHAMS_Q.finals
+          : CR_SHAMS_Q.playoffs;
+        const q1 = crShamsPickQuestion(sitPool, ctx, usedQ);
+        /* pergunta 2: o confronto — duelo contra a estrela do rival */
+        const q2 = crShamsPickQuestion(CR_SHAMS_Q.rival, ctx, usedQ);
+        /* pergunta 3: o famoso na torcida (quando o Shams resolve
+           perguntar dele) ou o seu time */
+        let q3 = null;
+        if (celeb && Math.random() < 0.55) {
+          q3 = crShamsPickQuestion(celeb.side === "you" ? CR_SHAMS_Q.celebFor : CR_SHAMS_Q.celebAgainst, ctx, usedQ);
+        }
+        if (!q3) q3 = crShamsPickQuestion(Math.random() < 0.6 ? CR_SHAMS_Q.myteam : sitPool, ctx, usedQ);
+        if (!q3) q3 = crShamsPickQuestion(CR_SHAMS_Q.myteam, ctx, usedQ);
+        const questions = crShamsBuildQuestions(ctx, [q1, q2, q3].filter(Boolean), CR_SHAMS_ANSWERS);
+        CAREER.shams.pre = {
+          key: pc.key, stage: pc.stage, oppAbbr: pc.oppAbbr, label: pc.label,
+          questions, done: false, skipped: false, editing: false
+        };
+        crSave();
+        return CAREER.shams.pre;
+      }
+      /* entrevista especial de campeão: da conferência (ao vencer a
+         final de conferência, antes das Finais) e da NBA (ao levantar
+         o troféu) — sobre título, MVP das Finais, desfile e dinastia */
+      function crShamsEnsureChamp() {
+        if (!CAREER) return null;
+        if (!CAREER.shams) CAREER.shams = { pre: null, champ: null };
+        let kind = null, oppAbbr = null;
+        if (CAREER.phase === "done" && CAREER.champion === "YOU") {
+          kind = "nba";
+          const fin = CAREER.series.find((x) => x.round === "F");
+          if (fin) oppAbbr = fin.a === "YOU" ? fin.b : fin.a;
+        } else {
+          const cf = CAREER.series.find((x) => x.round === "CF" && x.conf === CAREER.conf && x.done && x.winner === "YOU");
+          if (cf) { kind = "conf"; oppAbbr = cf.a === "YOU" ? cf.b : cf.a; }
+        }
+        if (!kind || !oppAbbr) return null;
+        if (CAREER.shams.champ && CAREER.shams.champ.kind === kind) return CAREER.shams.champ;
+        const ctx = crShamsTemplateCtx(oppAbbr, {});
+        const usedQ = new Set();
+        const questionTexts = CR_SHAMS_CHAMP_Q[kind]
+          .map((group) => crShamsPickQuestion(group, ctx, usedQ)).filter(Boolean);
+        CAREER.shams.champ = {
+          kind, oppAbbr, questions: crShamsBuildQuestions(ctx, questionTexts, CR_SHAMS_CHAMP_ANSWERS),
+          done: false, skipped: false, editing: false, headline: null
+        };
+        crSave();
+        return CAREER.shams.champ;
+      }
+      /* a resposta de maior peso da coletiva é a que vira manchete */
+      function crShamsFeatured(questions) {
+        const weight = { provocacao: 5, zoacao: 4, meutime: 3, incentivo: 2, respeito: 1, humildade: 0 };
+        let best = null;
+        (questions || []).forEach((qq) => {
+          if (qq.answer == null || !qq.options[qq.answer]) return;
+          const opt = qq.options[qq.answer];
+          if (!best || weight[opt.tone] >= weight[best.tone]) best = opt;
+        });
+        return best;
+      }
+      /* chamada no registro do jogo do usuário: se a coletiva pendente
+         é deste jogo, consome ela e devolve a manchete pro resumo
+         pós-jogo (sem resposta escolhida, não tem manchete) */
+      function crShamsHeadlineFor(key, won, oppAbbr) {
+        if (!CAREER || !CAREER.shams || !CAREER.shams.pre || CAREER.shams.pre.key !== key) return null;
+        const pre = CAREER.shams.pre;
+        CAREER.shams.pre = null;
+        const featured = crShamsFeatured(pre.questions);
+        if (!featured) return null;
+        const pool = CR_SHAMS_HEADLINES[featured.tone][won ? "won" : "lost"];
+        const tpl = pool[Math.floor(Math.random() * pool.length)];
+        return {
+          headline: crShamsFill(tpl, { opp: crTeamName(oppAbbr), myTeam: CAREER.myTeam.name }),
+          quote: featured.text, tone: featured.tone
+        };
+      }
+      function crShamsChampHeadline(champ) {
+        const featured = crShamsFeatured(champ.questions);
+        if (!featured) return null;
+        return { headline: CR_SHAMS_CHAMP_HEADLINES[featured.tone], quote: featured.text, tone: featured.tone };
+      }
+      /* cartão da entrevista (coletiva pré-jogo ou de campeão): foto do
+         Shams, perguntas dele e 3 opções de resposta em tons diferentes;
+         respondida, vira resumo com as respostas escolhidas */
+      function crShamsCardHTML(kind, data, title, sub, footerNote) {
+        if (!data || !data.questions || !data.questions.length) return "";
+        const answered = data.questions.filter((qq) => qq.answer != null).length;
+        const total = data.questions.length;
+        const header = '<div style="display:flex; gap:14px; align-items:center;">' + crShamsFaceHTML("lg") +
+          '<div style="min-width:0;">' +
+          '<h3 class="section-title" style="font-size:1.35rem; margin:0;">' + title + '</h3>' +
+          '<p class="muted" style="margin:2px 0 0;">' + sub + '</p>' +
+          '</div></div>';
+        if (data.skipped) {
+          return '<div class="card" style="margin-bottom:14px; border-color:var(--gold-dim);">' + header +
+            '<p class="muted" style="margin:12px 0;">Você pulou a entrevista com o Shams Charania.</p>' +
+            '<button class="btn small" type="button" data-cr="shams-reopen" data-kind="' + kind + '">🎤 Responder agora</button></div>';
+        }
+        if (data.done && !data.editing) {
+          const rows = data.questions.map((qq) => {
+            const opt = qq.options[qq.answer];
+            if (!opt) return "";
+            const tone = CR_SHAMS_TONES[opt.tone];
+            return '<div style="margin-top:12px;"><p style="margin:0; font-weight:700;">🎤 ' + esc(qq.q) + '</p>' +
+              '<p class="muted" style="margin:4px 0 0;">' + tone.icon + ' <b class="gold">' + esc(tone.label) + ':</b> “' + esc(opt.text) + '”</p></div>';
+          }).join("");
+          const headline = kind === "champ" && data.headline
+            ? '<div style="margin-top:14px; padding:12px; border-radius:12px; border:1px solid var(--gold-dim); background:rgba(217,164,65,.07);">' +
+              '<p style="margin:0; font-weight:800;">📰 ' + esc(data.headline.headline) + '</p>' +
+              '<p class="muted" style="margin:6px 0 0;">“' + esc(data.headline.quote) + '” — você, na entrevista com o Shams Charania</p></div>'
+            : "";
+          return '<div class="card" style="margin-bottom:14px; border-color:var(--gold-dim);">' + header +
+            '<p style="margin:12px 0 0;"><span style="display:inline-block; font-family:\'Barlow Condensed\'; font-weight:800; letter-spacing:.07em; text-transform:uppercase; font-size:.8rem; padding:3px 11px; border-radius:99px; background:linear-gradient(180deg,var(--gold2),var(--gold)); color:#241a05;">✓ Entrevista respondida</span></p>' +
+            rows + headline +
+            '<p class="faint" style="font-size:.88rem; margin:14px 0 10px;">' + footerNote + '</p>' +
+            '<button class="btn small ghost" type="button" data-cr="shams-edit" data-kind="' + kind + '">Alterar respostas</button></div>';
+        }
+        const blocks = data.questions.map((qq, qi) => {
+          const opts = qq.options.map((opt, oi) => {
+            const tone = CR_SHAMS_TONES[opt.tone];
+            const chosen = qq.answer === oi;
+            return '<button type="button" data-cr="shams-answer" data-kind="' + kind + '" data-q="' + qi + '" data-opt="' + oi + '" aria-pressed="' + (chosen ? "true" : "false") + '" ' +
+              'style="display:block; width:100%; text-align:left; margin-top:8px; padding:11px 13px; border-radius:12px; font-size:.98rem; line-height:1.4; color:var(--ink); ' +
+              (chosen
+                ? 'background:rgba(217,164,65,.16); border:2px solid var(--gold);'
+                : 'background:var(--card2); border:1px solid var(--line2);') + '">' +
+              '<span style="display:inline-block; font-family:\'Barlow Condensed\'; font-weight:800; letter-spacing:.06em; text-transform:uppercase; font-size:.78rem; padding:2px 9px; border-radius:99px; margin-bottom:6px; ' +
+              (chosen ? 'background:var(--gold); color:#241a05;' : 'background:rgba(217,164,65,.14); color:var(--gold2);') + '">' +
+              tone.icon + ' ' + esc(tone.label) + (chosen ? ' ✓' : '') + '</span><br />“' + esc(opt.text) + '”</button>';
+          }).join("");
+          return '<div style="margin-top:16px;">' +
+            '<p class="faint" style="margin:0; font-size:.82rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase;">Shams pergunta · ' + (qi + 1) + ' de ' + total + '</p>' +
+            '<p style="margin:4px 0 2px; font-weight:700; font-size:1.05rem;">🎤 ' + esc(qq.q) + '</p>' + opts + '</div>';
+        }).join("");
+        return '<div class="card" style="margin-bottom:14px; border-color:var(--gold-dim);">' + header + blocks +
+          '<p class="faint" style="font-size:.88rem; margin:16px 0 10px;">' + answered + ' de ' + total + ' perguntas respondidas. ' + footerNote + '</p>' +
+          '<div style="display:flex; gap:10px; flex-wrap:wrap;">' +
+          (data.done && data.editing
+            ? '<button class="btn small primary" type="button" data-cr="shams-collapse" data-kind="' + kind + '">✓ Concluir entrevista</button>'
+            : '<button class="btn small ghost" type="button" data-cr="shams-skip" data-kind="' + kind + '">Pular a entrevista</button>') +
+          '</div></div>';
+      }
+      function crShamsPreHTML() {
+        const pre = crShamsEnsurePre();
+        if (!pre) return "";
+        return crShamsCardHTML("pre", pre, "🎤 Coletiva com Shams Charania",
+          "Shams Charania, da ESPN, com o microfone na sua frente antes do jogo — <b>" + esc(pre.label) + "</b>, contra o <b>" + esc(crTeamName(pre.oppAbbr)) + "</b>. Responda do seu jeito: cada pergunta tem 3 tons diferentes pra escolher.",
+          "A resposta de maior peso vira manchete no resumo pós-jogo: provocar o rival e ganhar vira lenda; provocar e perder vira meme. É só enfeite — não mexe no resultado, só na história.");
+      }
+      function crShamsChampHTML() {
+        const champ = crShamsEnsureChamp();
+        if (!champ) return "";
+        const isNba = champ.kind === "nba";
+        return crShamsCardHTML("champ", champ,
+          isNba ? "🏆 Entrevista do campeão da NBA" : "🏆 Entrevista do campeão do " + CR_CONF_NAME[CAREER.conf],
+          isNba
+            ? "Shams Charania, da ESPN, entrevista o <b>campeão da NBA</b> — título, MVP das Finais, desfile e dinastia. Responda do seu jeito: cada pergunta tem 3 tons diferentes pra escolher."
+            : "Shams Charania, da ESPN, entrevista o <b>campeão do " + CR_CONF_NAME[CAREER.conf] + "</b> — que ainda tem as Finais da NBA pela frente. Responda do seu jeito: cada pergunta tem 3 tons diferentes pra escolher.",
+          isNba
+            ? "Suas respostas ficam registradas aqui, do lado do troféu. É só enfeite — a história do título quem escreveu foi você em quadra."
+            : "Suas respostas ficam registradas aqui. E atenção: campeão de conferência ainda não é o título — faltam as Finais da NBA.");
+      }
+
       /* ---------- play-in (formato oficial) ---------- */
       function crBuildPlayin() {
         CAREER.playin = {};
@@ -4305,7 +4912,7 @@
         if (g.a === "YOU" || g.b === "YOU") {
           const userIsA = g.a === "YOU";
           const oppAbbr = userIsA ? g.b : g.a;
-          CAREER.lastResult = { opp: oppAbbr, oppName: crTeamName(oppAbbr), home: userIsA, sf: userIsA ? res.sa : res.sb, sa: userIsA ? res.sb : res.sa, won: (userIsA ? res.sa : res.sb) > (userIsA ? res.sb : res.sa), formChanges: crUserFormChanges(res), stats: res.stats, gameNo: 0, note: g.label, celebNote: crCelebNote(crCelebsForGame("playin", oppAbbr, conf + "-" + which, false)) };
+          CAREER.lastResult = { opp: oppAbbr, oppName: crTeamName(oppAbbr), home: userIsA, sf: userIsA ? res.sa : res.sb, sa: userIsA ? res.sb : res.sa, won: (userIsA ? res.sa : res.sb) > (userIsA ? res.sb : res.sa), formChanges: crUserFormChanges(res), stats: res.stats, gameNo: 0, note: g.label, celebNote: crCelebNote(crCelebsForGame("playin", oppAbbr, conf + "-" + which, false)), shams: crShamsHeadlineFor("playin-" + conf + "-" + which, (userIsA ? res.sa : res.sb) > (userIsA ? res.sb : res.sa), oppAbbr) };
         }
         g.sa = res.sa; g.sb = res.sb; g.played = true;
         g.winner = res.sa > res.sb ? g.a : g.b;
@@ -4389,7 +4996,7 @@
         if (s.a === "YOU" || s.b === "YOU") {
           const userIsA = s.a === "YOU";
           const oppAbbr = userIsA ? s.b : s.a;
-          CAREER.lastResult = { opp: oppAbbr, oppName: crTeamName(oppAbbr), home: crHomeForGame(s, s.playedGames + 1) === "YOU", sf: userIsA ? res.sa : res.sb, sa: userIsA ? res.sb : res.sa, won: (userIsA ? res.sa : res.sb) > (userIsA ? res.sb : res.sa), formChanges: crUserFormChanges(res), stats: res.stats, gameNo: 0, note: s.roundLabel + " · Jogo " + (s.playedGames + 1) + " da série", celebNote: crCelebNote(crCelebsForGame(s.round, oppAbbr, s.id + "-g" + (s.playedGames + 1), s.wa >= 3 || s.wb >= 3)) };
+          CAREER.lastResult = { opp: oppAbbr, oppName: crTeamName(oppAbbr), home: crHomeForGame(s, s.playedGames + 1) === "YOU", sf: userIsA ? res.sa : res.sb, sa: userIsA ? res.sb : res.sa, won: (userIsA ? res.sa : res.sb) > (userIsA ? res.sb : res.sa), formChanges: crUserFormChanges(res), stats: res.stats, gameNo: 0, note: s.roundLabel + " · Jogo " + (s.playedGames + 1) + " da série", celebNote: crCelebNote(crCelebsForGame(s.round, oppAbbr, s.id + "-g" + (s.playedGames + 1), s.wa >= 3 || s.wb >= 3)), shams: crShamsHeadlineFor(s.id + "-g" + (s.playedGames + 1), (userIsA ? res.sa : res.sb) > (userIsA ? res.sb : res.sa), oppAbbr) };
         }
         if (res.sa > res.sb) s.wa++; else s.wb++;
         s.playedGames++;
@@ -4398,7 +5005,7 @@
         crAfterSeriesGame();
         /* os outros confrontos da fase avançam JUNTO com o jogo do
            usuário — ninguém fica parado esperando simulação manual */
-        if (s.a === "YOU" || s.b === "YOU") crCatchUpSeries(s.round);
+        if (s.a === "YOU" || s.b === "YOU") { crCatchUpSeries(s.round); crSave(); }
       }
       function crAfterSeriesGame() {
         const roundSeries = CAREER.series.filter((x) => x.round === CAREER.poRound);
@@ -4735,7 +5342,7 @@
           body.innerHTML =
             '<div class="card">' +
             '<h3 class="section-title" style="font-size:1.4rem;">Comece a sua temporada</h3>' +
-            '<p class="muted" style="margin:0 0 14px;">Formato igual ao da NBA: <b class="gold">82 jogos</b> de temporada regular, 30 times nas conferências de verdade, <b class="gold">play-in</b> entre 7º e 10º, playoffs em <b class="gold">melhor de 7</b> e a premiação completa da liga no fim — MVP, Defensor do Ano, Sexto Homem, Novato, MIP, Técnico do Ano, Jogador Decisivo e MVP das Finais — tudo calculado pelas estatísticas simuladas da sua temporada. Do play-in em diante é <b class="gold">obrigatório</b>: em todo jogo seu do mata-mata tem um <b class="gold">famoso na torcida</b> na primeira fila — torcendo pelo seu time ou pelo rival. E o campeão do Leste enfrenta o campeão do Oeste nas Finais pelo título total da NBA.</p>' +
+            '<p class="muted" style="margin:0 0 14px;">Formato igual ao da NBA: <b class="gold">82 jogos</b> de temporada regular, 30 times nas conferências de verdade, <b class="gold">play-in</b> entre 7º e 10º, playoffs em <b class="gold">melhor de 7</b> e a premiação completa da liga no fim — MVP, Defensor do Ano, Sexto Homem, Novato, MIP, Técnico do Ano, Jogador Decisivo e MVP das Finais — tudo calculado pelas estatísticas simuladas da sua temporada. Do play-in em diante é <b class="gold">obrigatório</b>: em todo jogo seu do mata-mata tem um <b class="gold">famoso na torcida</b> na primeira fila — torcendo pelo seu time ou pelo rival. Antes de cada jogo do mata-mata tem <b class="gold">coletiva com o Shams Charania</b> — pelo menos 3 perguntas, 3 respostas em tons diferentes pra escolher, e a resposta vira manchete no pós-jogo; campeão de conferência e campeão da NBA ganham entrevista especial. E o campeão do Leste enfrenta o campeão do Oeste nas Finais pelo título total da NBA.</p>' +
             '<p style="margin:0 0 8px; font-weight:700;">Em qual conferência o seu time joga?</p>' +
             '<div class="seg wrap" role="group" aria-label="Escolher a conferência do seu time" style="margin-bottom:16px;">' +
             '<button type="button" data-cr="conf-east" class="' + (CR_PENDING_CONF === "East" ? "on" : "") + '">Conferência Leste</button>' +
@@ -4807,6 +5414,7 @@
           '<div style="font-family:\'Barlow Condensed\'; font-weight:800; font-size:2rem; margin-top:8px;">' + esc(CAREER.myTeam.name) + " " + lr.sf + " × " + lr.sa + " " + esc(lr.oppName) + '</div>' +
           '<p class="faint" style="margin:4px 0 10px;">' + sub + " · " + (lr.home ? "em casa" : "fora de casa") + "</p>" +
           (lr.celebNote ? '<p style="margin:4px 0;">⭐ <b>Famoso na torcida neste jogo:</b> ' + esc(lr.celebNote) + "</p>" : "") +
+          (lr.shams ? '<div style="margin:10px 0; padding:12px; border-radius:12px; border:1px solid var(--gold-dim); background:rgba(217,164,65,.07);"><div style="display:flex; gap:10px; align-items:center;">' + crShamsFaceHTML("sm") + '<b>🎤 Manchete da coletiva com o Shams</b></div><p style="margin:8px 0 0; font-weight:800;">📰 ' + esc(lr.shams.headline) + '</p><p class="muted" style="margin:6px 0 0;">“' + esc(lr.shams.quote) + '” — você, antes do jogo, pro Shams Charania</p></div>' : "") +
           '<p style="margin:4px 0;">🏀 <b>Cestinha:</b> ' + esc(scorer.name) + " (" + esc(scorer.teamName) + ") — " + scorer.pts + " pontos</p>" +
           '<p style="margin:4px 0;">🧲 <b>Rebotes:</b> ' + esc(rebounder.name) + " — " + rebounder.reb + "</p>" +
           '<p style="margin:4px 0;">🎯 <b>Assistências:</b> ' + esc(passer.name) + " — " + passer.ast + "</p>" +
@@ -4840,7 +5448,7 @@
             celebHTML = crCelebCardHTML(crCelebsForGame("playin", oppAbbr, conf + "-" + which, false), oppAbbr, true);
           });
         });
-        let html = celebHTML + '<div class="card"><h3 class="section-title" style="font-size:1.3rem;">Play-in</h3>' +
+        let html = celebHTML + crShamsPreHTML() + '<div class="card"><h3 class="section-title" style="font-size:1.3rem;">Play-in</h3>' +
           '<p class="muted" style="margin:0 0 14px;">Temporada regular encerrada. Do 7º ao 10º de cada conferência disputam as duas últimas vagas dos playoffs: o vencedor de 7º x 8º fica com a 7ª vaga; o perdedor enfrenta o vencedor de 9º x 10º pela 8ª vaga. Todos os jogos são na casa do time melhor colocado, como manda o regulamento: o 7º recebe o 8º, o 9º recebe o 10º e o perdedor de 7º x 8º recebe o jogo final. Os jogos que não envolvem o seu time acontecem ao mesmo tempo que os seus e são simulados automaticamente — quando o seu play-in termina, os playoffs já estão montados.</p>';
         ["East", "West"].forEach((conf) => {
           const pi = CAREER.playin[conf];
@@ -4902,6 +5510,7 @@
               '<p class="muted" style="margin:0;"><b>' + esc(crTeamName(cfEast.winner)) + '</b>, campeão do Leste, contra <b>' + esc(crTeamName(cfWest.winner)) + '</b>, campeão do Oeste. Quem vencer a série em melhor de 7 é o <b class="gold">campeão total da NBA</b>.</p></div>';
           }
         }
+        html += crShamsChampHTML();
         if (us) {
           const oppAbbr = us.a === "YOU" ? us.b : us.a;
           const opp = crTeam(oppAbbr);
@@ -4914,6 +5523,7 @@
              no TOPO da tela, antes do confronto — abaixo do cartão
              da série ele passava batido no celular */
           html += crCelebCardHTML(crCelebsForGame(us.round, oppAbbr, us.id + "-g" + (us.playedGames + 1), us.wa >= 3 || us.wb >= 3), oppAbbr, true);
+          html += crShamsPreHTML();
           html += '<div class="card matchup"><span class="tag">' + roundNames[CAREER.poRound] + " · sua série (" + myScore + " × " + oppScore + ") · jogo " + (us.playedGames + 1) + " · " + (homeGame ? "em casa" : "fora de casa") + '</span>' +
             '<div class="vs-row"><div class="vs-side"><div class="vs-logo">' + teamBadgeHTML("lg") + '</div><div class="tname">' + esc(CAREER.myTeam.name) + '</div><div class="faint">★ ' + esc(CAREER.myTeam.players.slice().sort((a, b) => b.rating - a.rating)[0].name) + " · Média " + crF1(teamStrength(CAREER.myTeam)) + "</div></div>" +
             '<div class="vs">×</div>' +
@@ -4948,6 +5558,8 @@
           (fin ? '<p class="muted">Finais: ' + esc(crTeamName(fin.a)) + " " + fin.wa + " × " + fin.wb + " " + esc(crTeamName(fin.b)) + " em " + fin.playedGames + " jogos.</p>" : "") +
           (CAREER.finalsMVP ? '<p style="margin-top:8px;"><b class="gold">MVP das Finais:</b> ' + faceHTML(CAREER.finalsMVP, "md") + " <b>" + esc(CAREER.finalsMVP) + "</b></p>" : "") +
           "</div>";
+        html += crLastResultHTML();
+        html += crShamsChampHTML();
         html += '<div class="card" style="margin-top:18px;"><h3 class="section-title" style="font-size:1.3rem;">Premiação da temporada</h3>' +
           '<p class="muted" style="margin:0 0 14px;">Os vencedores foram definidos pelas estatísticas desta carreira — os mesmos prêmios do campo Corrida MVP do Guinha Tips, mais o MVP das Finais.</p><div class="grid2">' +
           (CAREER.awards || []).map((a) => {
@@ -4983,6 +5595,29 @@
         else if (act === "sim-game") { const s = CAREER.series.find((x) => x.id === b.getAttribute("data-id")); if (s && !s.done && s.round === CAREER.poRound) { crPlaySeriesGame(s); crRender(); } }
         else if (act === "sim-series") { const s = CAREER.series.find((x) => x.id === b.getAttribute("data-id")); crBusy(() => { let g = 0; while (s && !s.done && g++ < 7) crPlaySeriesGame(s); }); }
         else if (act === "sim-post") { toast("Simulando os playoffs até sair o campeão…"); crBusy(() => crSimPostseasonAll()); }
+        else if (act.indexOf("shams-") === 0) {
+          const kind = b.getAttribute("data-kind");
+          const target = CAREER && CAREER.shams ? CAREER.shams[kind] : null;
+          if (!target) return;
+          if (act === "shams-answer") {
+            const qi = parseInt(b.getAttribute("data-q"), 10), oi = parseInt(b.getAttribute("data-opt"), 10);
+            if (target.questions[qi] && target.questions[qi].options[oi]) {
+              target.questions[qi].answer = oi;
+              if (target.questions.every((qq) => qq.answer != null)) {
+                target.done = true;
+                if (kind === "champ") target.headline = crShamsChampHeadline(target);
+              }
+            }
+          } else if (act === "shams-skip") { target.skipped = true; }
+          else if (act === "shams-reopen") { target.skipped = false; }
+          else if (act === "shams-edit") { target.editing = true; }
+          else if (act === "shams-collapse") { target.editing = false; }
+          crSave();
+          const keepY = window.scrollY;
+          crRender();
+          window.scrollTo(0, keepY);
+          requestAnimationFrame(() => window.scrollTo(0, keepY));
+        }
         else if (act === "new-season") { CAREER = null; crSave(); crRender(); }
         else if (act === "home") { showView("home"); }
         else if (act === "quit") {

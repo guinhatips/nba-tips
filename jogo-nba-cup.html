@@ -213,9 +213,14 @@
 
       /* ---------- hub ---------- */
       .matchup{ text-align:center; padding:24px 18px; }
-      .matchup .vs-row{ display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:wrap; margin:12px 0; }
+      .matchup .vs-row{ display:grid; grid-template-columns:1fr auto 1fr; align-items:start; gap:10px; margin:12px 0; }
+      .matchup .vs-side{ display:flex; flex-direction:column; align-items:center; text-align:center; min-width:0; }
+      .matchup .vs-logo{ height:84px; display:flex; align-items:center; justify-content:center; margin-bottom:8px; }
+      .matchup .vs-logo .team-badge.lg{ width:76px; height:76px; }
+      .matchup .vs-logo img.tlogo.big{ width:76px; height:76px; margin:0; }
       .matchup .tname{ font-family:"Barlow Condensed"; font-weight:800; font-size:clamp(1.5rem,5vw,2.3rem); text-transform:uppercase; line-height:1; }
-      .matchup .vs{ font-family:"Barlow Condensed"; font-weight:800; color:var(--wine2); font-size:1.4rem; }
+      .matchup .vs{ font-family:"Barlow Condensed"; font-weight:800; color:var(--wine2); font-size:1.4rem; height:84px; display:flex; align-items:center; justify-content:center; }
+      @media (max-width:560px){ .matchup .tname{ font-size:1.3rem; min-height:2.1em; display:flex; align-items:flex-start; justify-content:center; } }
       .probbar{ display:flex; height:16px; border-radius:99px; overflow:hidden; border:1px solid var(--line2); margin:12px auto 6px; max-width:480px; }
       .probbar .pw{ background:linear-gradient(90deg,var(--gold),var(--gold2)); }
       .probbar .pl{ background:linear-gradient(90deg,var(--wine),var(--wine2)); }
@@ -674,9 +679,9 @@
             <div class="arena-band"><img class="band" id="hub-band-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" data-asset="court" alt="" /><span class="band-cap" id="hub-band-cap"></span></div>
             <span class="tag" id="hub-next-label">Próximo jogo</span>
             <div class="vs-row">
-              <div><div id="hub-me-face" style="margin-bottom:6px;"></div><div class="tname" id="hub-me">Seu time</div><div class="faint" id="hub-me-avg"></div></div>
+              <div class="vs-side"><div class="vs-logo" id="hub-me-face"></div><div class="tname" id="hub-me">Seu time</div><div class="faint" id="hub-me-avg"></div></div>
               <div class="vs">×</div>
-              <div><div id="hub-opp-logo" style="margin-bottom:6px; min-height:30px;"></div><div class="tname" id="hub-opp">Adversário</div><div class="faint" id="hub-opp-where"></div></div>
+              <div class="vs-side"><div class="vs-logo" id="hub-opp-logo"></div><div class="tname" id="hub-opp">Adversário</div><div class="faint" id="hub-opp-where"></div></div>
             </div>
             <div><span class="venue" id="hub-venue"></span></div>
             <div class="probbar"><div class="pw" id="prob-w" style="width:50%"></div><div class="pl" id="prob-l" style="width:50%"></div></div>
@@ -4096,9 +4101,9 @@
         const venue = fx.home ? "Arena do seu time · Sua casa" : (ARENAS[fx.opp] ? ARENAS[fx.opp].arena + " · " + ARENAS[fx.opp].city : opp.city);
         const star = opp.players.slice().sort((a, b) => b.rating - a.rating)[0];
         let html = '<div class="card matchup"><span class="tag">Próximo jogo · ' + (CAREER.gameIdx + 1) + " de 82 · " + (fx.home ? "em casa" : "fora de casa") + '</span>' +
-          '<div class="vs-row"><div><div style="margin-bottom:6px;">' + teamBadgeHTML("lg") + '</div><div class="tname">' + esc(CAREER.myTeam.name) + '</div><div class="faint">★ ' + esc(CAREER.myTeam.players.slice().sort((a, b) => b.rating - a.rating)[0].name) + " · Média " + crF1(teamStrength(CAREER.myTeam)) + "</div></div>" +
+          '<div class="vs-row"><div class="vs-side"><div class="vs-logo">' + teamBadgeHTML("lg") + '</div><div class="tname">' + esc(CAREER.myTeam.name) + '</div><div class="faint">★ ' + esc(CAREER.myTeam.players.slice().sort((a, b) => b.rating - a.rating)[0].name) + " · Média " + crF1(teamStrength(CAREER.myTeam)) + "</div></div>" +
           '<div class="vs">×</div>' +
-          '<div><div style="margin-bottom:6px; min-height:30px;">' + logoHTML(fx.opp, true) + '</div><div class="tname">' + esc(opp.name) + '</div><div class="faint">★ ' + esc(star.name) + " · Média " + crF1(teamStrength(opp)) + "</div></div></div>" +
+          '<div class="vs-side"><div class="vs-logo">' + logoHTML(fx.opp, true) + '</div><div class="tname">' + esc(opp.name) + '</div><div class="faint">★ ' + esc(star.name) + " · Média " + crF1(teamStrength(opp)) + "</div></div></div>" +
           '<div><span class="venue">' + esc(venue) + "</span></div>" +
           '<div class="probbar"><div class="pw" style="width:' + p + '%"></div><div class="pl" style="width:' + (100 - p) + '%"></div></div>' +
           '<div class="prob-labels"><span class="gold">Vitória ' + p + '%</span><span style="color:#ff9d94;">Derrota ' + (100 - p) + "%</span></div>" +

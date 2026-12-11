@@ -2007,12 +2007,14 @@
         block: ["TOCO de {p}! A bola vai pra arquibancada!", "{p} sobe junto e bloqueia o arremesso!"]
       };
       function narrate(tpl, p) { return tpl.replace("{p}", p.name); }
-      function simGame(teamA, teamB, detailed) {
+      function simGame(teamA, teamB, detailed, homeSide) {
         const rotA = rotationOf(teamA), rotB = rotationOf(teamB);
         const stats = {};
         const init = (team, rot) => rot.forEach((pl) => stats[team.abbr + "|" + pl.name] = { name: pl.name, teamName: team.name, abbr: team.abbr, pts: 0, reb: 0, ast: 0, tpm: 0 });
         init(teamA, rotA); init(teamB, rotB);
         const strA = teamStrength(teamA), strB = teamStrength(teamB);
+        /* mando de quadra: quem joga em casa arremessa um pouco melhor
+           (vantagem real de casa, como na NBA); homeSide é "A", "B" ou null */
         let sa = 0, sb = 0;
         const events = [];
         let period = 1, clock = 720, offense = Math.random() < 0.5 ? "A" : "B", guard = 0;
@@ -2032,7 +2034,7 @@
           } else if (roll < 0.17) {
             const nShots = Math.random() < 0.85 ? 2 : 3;
             let made = 0;
-            for (let i = 0; i < nShots; i++) if (Math.random() < 0.6075 + effRating(shooter, offTeam.isUser) * 0.0022 + (offTeam.isUser ? -0.028 : (defTeam.isUser ? 0.028 : 0))) made++;
+            for (let i = 0; i < nShots; i++) if (Math.random() < 0.6075 + effRating(shooter, offTeam.isUser) * 0.0022 + (offTeam.isUser ? -0.028 : (defTeam.isUser ? 0.028 : 0)) + (homeSide ? (offense === homeSide ? 0.008 : -0.008) : 0)) made++;
             if (made > 0) { stats[sKey].pts += made; if (offIsA) sa += made; else sb += made; }
             push("ft", offense, narrate(pick(TXT.ft), shooter) + " Converte " + made + " de " + nShots + ".", made >= 2, shooter.name);
             if (made < nShots) {
@@ -2044,7 +2046,7 @@
             const is3 = Math.random() < Math.max(0.10, Math.min(0.48, 0.10 + shooter.tpm * 0.095));
             const base = is3 ? 0.34 : 0.465;
             const userAdj = offTeam.isUser ? -0.014 : (defTeam.isUser ? 0.014 : 0);
-            const makeP = Math.max(0.22, Math.min(0.68, base + (effRating(shooter, offTeam.isUser) - 78) * 0.0027 + (offStr - defStr) * 0.0027 + userAdj));
+            const makeP = Math.max(0.22, Math.min(0.68, base + (effRating(shooter, offTeam.isUser) - 78) * 0.0027 + (offStr - defStr) * 0.0027 + userAdj + (homeSide ? (offense === homeSide ? 0.012 : -0.012) : 0)));
             if (Math.random() < makeP) {
               const pts = is3 ? 3 : 2;
               stats[sKey].pts += pts; if (is3) stats[sKey].tpm++;
@@ -3703,7 +3705,7 @@
         const a = pool[0];
         const b = pool.find((x) => x !== a);
         if (!b) return false;
-        const res = simGame(crTeam(a), crTeam(b), false);
+        const res = simGame(crTeam(a), crTeam(b), false, Math.random() < 0.5 ? "A" : "B");
         crRecordGame(a, b, res);
         CAREER.aiGames++;
         return true;
@@ -3717,7 +3719,7 @@
       function crPlayUserGame() {
         const fx = CAREER.schedule[CAREER.gameIdx];
         if (!fx) return;
-        const res = simGame(CAREER.myTeam, crTeam(fx.opp), false);
+        const res = simGame(CAREER.myTeam, crTeam(fx.opp), false, fx.home ? "A" : "B");
         crRecordUserGame(res);
       }
       /* registra o resultado de um jogo da temporada regular já simulado
@@ -3758,7 +3760,7 @@
           const fx = CAREER.schedule[CAREER.gameIdx];
           if (!fx) return;
           oppAbbr = fx.opp; homeGame = !!fx.home;
-          label = "Temporada regular · Jogo " + (CAREER.gameIdx + 1) + " de 82";
+          label = "Temporada regular · Jogo " + (CAREER.gameIdx + 1) + " de 82 · " + (fx.home ? "em casa" : "fora de casa");
           venueStr = fx.home ? "Arena do seu time, sua casa" : (ARENAS[fx.opp] ? ARENAS[fx.opp].arena + ", " + ARENAS[fx.opp].city : "");
           finish = (res) => { crRecordUserGame(res); setTimeout(() => showView("career"), 700); };
         } else if (spec.type === "playin") {
@@ -3766,9 +3768,11 @@
           const g = pi && pi[spec.which];
           if (!g || g.played || (g.a !== "YOU" && g.b !== "YOU")) return;
           const userIsA = g.a === "YOU";
-          oppAbbr = userIsA ? g.b : g.a; homeGame = userIsA;
-          label = g.label;
-          venueStr = ARENAS[oppAbbr] ? ARENAS[oppAbbr].arena + ", " + ARENAS[oppAbbr].city : "";
+          oppAbbr = userIsA ? g.b : g.a;
+          /* mando de quadra do play-in: sempre do melhor colocado (g.a) */
+          homeGame = g.a === "YOU";
+          label = g.label + (homeGame ? " · Seu time joga em casa" : " · Seu time joga fora de casa");
+          venueStr = homeGame ? "Arena do seu time, sua casa" : (ARENAS[oppAbbr] ? ARENAS[oppAbbr].arena + ", " + ARENAS[oppAbbr].city : "");
           finish = (res) => {
             /* a narração simula o jogador no lado A; o registro do
                play-in espera o placar na orientação do confronto */
@@ -3780,9 +3784,13 @@
           const s = CAREER.series.find((x) => x.id === spec.id);
           if (!s || s.done || s.round !== CAREER.poRound || (s.a !== "YOU" && s.b !== "YOU")) return;
           const userIsA = s.a === "YOU";
-          oppAbbr = userIsA ? s.b : s.a; homeGame = userIsA;
-          label = s.roundLabel + " · Jogo " + (s.playedGames + 1) + " da série (" + s.wa + " × " + s.wb + ")";
-          venueStr = s.round === "F" ? NEUTRAL_FINAL.arena + ", " + NEUTRAL_FINAL.city : (ARENAS[oppAbbr] ? ARENAS[oppAbbr].arena + ", " + ARENAS[oppAbbr].city : "");
+          oppAbbr = userIsA ? s.b : s.a;
+          /* mando de quadra 2-2-1-1-1: jogos 1, 2, 5 e 7 na casa do time
+             de melhor campanha; jogos 3, 4 e 6 na casa do adversário —
+             vale também nas Finais da NBA, que não são em quadra neutra */
+          homeGame = crHomeForGame(s, s.playedGames + 1) === "YOU";
+          label = s.roundLabel + " · Jogo " + (s.playedGames + 1) + " da série (" + s.wa + " × " + s.wb + ")" + (homeGame ? " · Seu time joga em casa" : " · Seu time joga fora de casa");
+          venueStr = homeGame ? "Arena do seu time, sua casa" : (ARENAS[oppAbbr] ? ARENAS[oppAbbr].arena + ", " + ARENAS[oppAbbr].city : "");
           finish = (res) => {
             const oriented = userIsA ? res : { sa: res.sb, sb: res.sa, stats: res.stats, events: res.events };
             crRecordSeriesResult(s, oriented);
@@ -3791,15 +3799,11 @@
           };
         } else return;
         const opp = crTeam(oppAbbr);
-        const res = simGame(CAREER.myTeam, opp, true);
+        const res = simGame(CAREER.myTeam, opp, true, homeGame ? "A" : "B");
         PLAY = { res, match: { career: true, onFinish: finish }, idx: 0, paused: false, timer: null, done: false, myPlayers: CAREER.myTeam.players };
         $("game-stage").textContent = label;
-        $("game-venue").innerHTML = homeGame && spec.type === "regular"
-          ? "<span>Arena do seu time · Sua casa</span>"
-          : (ARENAS[oppAbbr] ? venueHTML({ oppAbbr }) : "");
-        if (spec.type === "series" && CAREER.series.find((x) => x.id === spec.id && x.round === "F")) {
-          $("game-venue").innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#d9a441" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-5.6-7-11a7 7 0 0 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg><span>' + esc(NEUTRAL_FINAL.arena) + ", " + esc(NEUTRAL_FINAL.city) + "</span><small>Quadra neutra</small>";
-        }
+        $("game-venue").innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#d9a441" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-5.6-7-11a7 7 0 0 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg><span>' + esc(venueStr) + '</span>' +
+          '<span style="margin-left:8px; padding:2px 9px; border-radius:999px; font-size:.7rem; font-weight:800; letter-spacing:.07em; vertical-align:middle; ' + (homeGame ? "background:var(--gold); color:#241a05;" : "background:#7a1f2b; color:#ffd9d4;") + '">' + (homeGame ? "EM CASA" : "FORA DE CASA") + "</span>";
         $("sb-logo-a").innerHTML = teamBadgeHTML("lg");
         $("sb-logo-b").innerHTML = logoHTML(oppAbbr, true);
         const gc = $("game-coach");
@@ -3835,6 +3839,34 @@
         return rows;
       }
 
+      /* ---------- mando de quadra (regulamento oficial da NBA) ----------
+         Temporada regular: 41 jogos em casa e 41 fora, como na NBA.
+         Play-in: jogo único na casa do melhor colocado — o 7º recebe o 8º,
+         o 9º recebe o 10º e o perdedor de 7º x 8º recebe o jogo final.
+         Playoffs: o mando é do time de melhor campanha na temporada
+         regular, no formato 2-2-1-1-1 — jogos 1, 2, 5 e 7 na casa dele;
+         jogos 3, 4 e 6 na casa do adversário. Nas Finais vale a mesma
+         regra entre os campeões de conferência (não é quadra neutra). */
+      function crBetterRecord(x, y) {
+        const rx = CAREER.records[x], ry = CAREER.records[y];
+        if (!rx || !ry) return x;
+        if (rx.w !== ry.w) return rx.w > ry.w ? x : y;
+        const dx = rx.pf - rx.pa, dy = ry.pf - ry.pa;
+        if (dx !== dy) return dx > dy ? x : y;
+        if (rx.pf !== ry.pf) return rx.pf > ry.pf ? x : y;
+        return x;
+      }
+      function crNewSeries(id, round, roundLabel, conf, x, y) {
+        const hc = crBetterRecord(x, y);
+        return { id, round, roundLabel, conf, a: hc, b: hc === x ? y : x, hc, wa: 0, wb: 0, playedGames: 0, done: false, winner: null, stats: {} };
+      }
+      function crSeriesHomeCourt(s) { return s.hc || s.a; }
+      function crHomeForGame(s, gameNo) {
+        const hc = crSeriesHomeCourt(s);
+        const other = hc === s.a ? s.b : s.a;
+        return (gameNo === 1 || gameNo === 2 || gameNo === 5 || gameNo === 7) ? hc : other;
+      }
+
       /* ---------- play-in (formato oficial) ---------- */
       function crBuildPlayin() {
         CAREER.playin = {};
@@ -3852,7 +3884,8 @@
         const pi = CAREER.playin[conf];
         const g = pi[which];
         if (!g || g.played) return;
-        const res = simGame(crTeam(g.a), crTeam(g.b), false);
+        /* mando de quadra do play-in: sempre do melhor colocado (g.a) */
+        const res = simGame(crTeam(g.a), crTeam(g.b), false, "A");
         crRecordPlayinResult(conf, which, res);
       }
       /* registra um jogo do play-in já simulado; res vem na orientação
@@ -3892,7 +3925,7 @@
           const seed7 = CAREER.playin[conf].g1.winner;
           const seed8 = CAREER.playin[conf].g3.winner;
           const pairs = [[s[0], seed8], [s[1], seed7], [s[2], s[5]], [s[3], s[4]]];
-          pairs.forEach((pr, i) => CAREER.series.push({ id: conf + "-R1-" + i, round: "R1", roundLabel: "Quartas de conferência", conf, a: pr[0], b: pr[1], wa: 0, wb: 0, playedGames: 0, done: false, winner: null, stats: {} }));
+          pairs.forEach((pr, i) => CAREER.series.push(crNewSeries(conf + "-R1-" + i, "R1", "Quartas de conferência", conf, pr[0], pr[1])));
         });
         CAREER.poRound = "R1";
         CAREER.phase = "playoffs";
@@ -3900,7 +3933,8 @@
       /* ---------- playoffs (melhor de 7) ---------- */
       function crPlaySeriesGame(s) {
         if (!s || s.done) return;
-        const res = simGame(crTeam(s.a), crTeam(s.b), false);
+        const homeAbbr = crHomeForGame(s, s.playedGames + 1);
+        const res = simGame(crTeam(s.a), crTeam(s.b), false, homeAbbr === s.a ? "A" : "B");
         crRecordSeriesResult(s, res);
       }
       /* registra um jogo de série já simulado; res vem na orientação
@@ -3919,19 +3953,24 @@
         if (CAREER.poRound === "R1") {
           ["East", "West"].forEach((conf) => {
             const w = CAREER.series.filter((x) => x.round === "R1" && x.conf === conf).map((x) => x.winner);
-            [[0, 1], [2, 3]].forEach((pr, i) => CAREER.series.push({ id: conf + "-CSF-" + i, round: "CSF", roundLabel: "Semifinais de conferência", conf, a: w[pr[0]], b: w[pr[1]], wa: 0, wb: 0, playedGames: 0, done: false, winner: null, stats: {} }));
+            /* chaveamento fixo da NBA, sem re-semeadura: o vencedor de
+               1º x 8º enfrenta o vencedor de 4º x 5º, e o de 2º x 7º
+               enfrenta o de 3º x 6º */
+            [[0, 3], [1, 2]].forEach((pr, i) => CAREER.series.push(crNewSeries(conf + "-CSF-" + i, "CSF", "Semifinais de conferência", conf, w[pr[0]], w[pr[1]])));
           });
           CAREER.poRound = "CSF";
         } else if (CAREER.poRound === "CSF") {
           ["East", "West"].forEach((conf) => {
             const w = CAREER.series.filter((x) => x.round === "CSF" && x.conf === conf).map((x) => x.winner);
-            CAREER.series.push({ id: conf + "-CF-0", round: "CF", roundLabel: "Finais de conferência", conf, a: w[0], b: w[1], wa: 0, wb: 0, playedGames: 0, done: false, winner: null, stats: {} });
+            CAREER.series.push(crNewSeries(conf + "-CF-0", "CF", "Finais de conferência", conf, w[0], w[1]));
           });
           CAREER.poRound = "CF";
         } else if (CAREER.poRound === "CF") {
           const e = CAREER.series.find((x) => x.round === "CF" && x.conf === "East").winner;
           const w = CAREER.series.find((x) => x.round === "CF" && x.conf === "West").winner;
-          CAREER.series.push({ id: "NBA-F-0", round: "F", roundLabel: "Finais da NBA", conf: "NBA", a: e, b: w, wa: 0, wb: 0, playedGames: 0, done: false, winner: null, stats: {} });
+          /* Finais da NBA: mando de quadra do campeão de melhor campanha
+             na temporada regular, no formato 2-2-1-1-1 (não é neutro) */
+          CAREER.series.push(crNewSeries("NBA-F-0", "F", "Finais da NBA", "NBA", e, w));
           CAREER.poRound = "F";
         } else if (CAREER.poRound === "F") {
           const fin = CAREER.series.find((x) => x.round === "F");
@@ -4138,11 +4177,12 @@
         else if (userIn) right = '<button class="btn small primary" type="button" data-cr="play-pi" data-conf="' + conf + '" data-which="' + which + '">▶ Jogar</button>';
         else right = '<button class="btn small" type="button" data-cr="sim-pi" data-conf="' + conf + '" data-which="' + which + '">Simular</button>';
         return '<div class="bracket-game"><span>' + logoHTML(g.a) + "<b>" + esc(crTeamName(g.a)) + '</b></span><span>' + right + '</span><span>' + logoHTML(g.b) + "<b>" + esc(crTeamName(g.b)) + "</b></span></div>" +
-          '<p class="faint" style="font-size:.82rem; margin:2px 0 10px;">' + esc(g.label) + "</p>";
+          '<p class="faint" style="font-size:.82rem; margin:2px 0 2px;">' + esc(g.label) + "</p>" +
+          '<p class="faint" style="font-size:.82rem; margin:0 0 10px;">Mando de quadra: <b>' + esc(crTeamName(g.a)) + '</b> joga em casa' + (userIn ? (g.a === "YOU" ? ' · <b class="gold">seu time em casa</b>' : ' · <b style="color:#ff9d94;">seu time fora de casa</b>') : "") + "</p>";
       }
       function crRenderPlayin() {
         let html = '<div class="card"><h3 class="section-title" style="font-size:1.3rem;">Play-in</h3>' +
-          '<p class="muted" style="margin:0 0 14px;">Temporada regular encerrada. Do 7º ao 10º de cada conferência disputam as duas últimas vagas dos playoffs: o vencedor de 7º x 8º fica com a 7ª vaga; o perdedor enfrenta o vencedor de 9º x 10º pela 8ª vaga.</p>';
+          '<p class="muted" style="margin:0 0 14px;">Temporada regular encerrada. Do 7º ao 10º de cada conferência disputam as duas últimas vagas dos playoffs: o vencedor de 7º x 8º fica com a 7ª vaga; o perdedor enfrenta o vencedor de 9º x 10º pela 8ª vaga. Todos os jogos são na casa do time melhor colocado, como manda o regulamento: o 7º recebe o 8º, o 9º recebe o 10º e o perdedor de 7º x 8º recebe o jogo final.</p>';
         ["East", "West"].forEach((conf) => {
           const pi = CAREER.playin[conf];
           html += '<h4 style="margin:14px 0 8px; font-family:\'Barlow Condensed\'; text-transform:uppercase; letter-spacing:.05em; color:var(--gold2);">Conferência ' + CR_CONF_NAME[conf] + "</h4>" +
@@ -4161,15 +4201,22 @@
             ? '<button class="btn small primary" type="button" data-cr="play-series" data-id="' + s.id + '">▶ Jogar jogo ' + (s.playedGames + 1) + " da série</button>"
             : '<button class="btn small" type="button" data-cr="sim-series" data-id="' + s.id + '">Simular série</button>';
         }
+        let info = '<p class="faint" style="font-size:.82rem; margin:2px 0 6px;">Mando de quadra: <b>' + esc(crTeamName(crSeriesHomeCourt(s))) + '</b> (melhor campanha · formato 2-2-1-1-1)';
+        if (!s.done && s.round === CAREER.poRound) {
+          const hg = crHomeForGame(s, s.playedGames + 1);
+          info += ' · Jogo ' + (s.playedGames + 1) + " na casa do " + esc(crTeamName(hg)) + (userIn ? (hg === "YOU" ? ' · <b class="gold">seu time em casa</b>' : ' · <b style="color:#ff9d94;">seu time fora de casa</b>') : "");
+        }
+        info += "</p>";
         return '<div class="bracket-game"><span>' + logoHTML(s.a) + '<b class="' + (wA ? "win" : "") + '">' + esc(crTeamName(s.a)) + '</b></span>' +
           '<span class="faint">' + s.wa + " × " + s.wb + (s.done ? " · fim" : "") + "</span>" +
           '<span>' + logoHTML(s.b) + '<b class="' + (wB ? "win" : "") + '">' + esc(crTeamName(s.b)) + "</b></span></div>" +
+          info +
           (action ? '<div style="margin:4px 0 12px;">' + action + "</div>" : "");
       }
       function crRenderPlayoffs() {
         const roundNames = { R1: "Quartas de conferência", CSF: "Semifinais de conferência", CF: "Finais de conferência", F: "Finais da NBA" };
         let html = '<div class="card"><h3 class="section-title" style="font-size:1.3rem;">Playoffs · ' + roundNames[CAREER.poRound] + '</h3>' +
-          '<p class="muted" style="margin:0 0 14px;">Séries em melhor de 7: quem vencer 4 jogos avança. Jogue as séries do seu time jogo a jogo ou simule o restante.</p>';
+          '<p class="muted" style="margin:0 0 14px;">Séries em melhor de 7: quem vencer 4 jogos avança. O mando de quadra é do time de melhor campanha na temporada regular, no formato 2-2-1-1-1: jogos 1, 2, 5 e 7 na casa dele e jogos 3, 4 e 6 na casa do adversário — inclusive nas Finais, que não são em quadra neutra. Jogue as séries do seu time jogo a jogo ou simule o restante.</p>';
         ["R1", "CSF", "CF", "F"].forEach((round) => {
           const list = CAREER.series.filter((x) => x.round === round);
           if (!list.length) return;

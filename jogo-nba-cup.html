@@ -601,6 +601,7 @@
             </div>
             <p class="faint" id="home-campaign-info" style="margin-top:12px;"></p>
             <p class="faint" id="roster-base-date" style="margin-top:6px; font-size:.88rem;"></p>
+            <p class="faint" style="margin-top:2px; font-size:.82rem;">versão 12/12/2026</p>
           </div>
           <div class="cup-photo">
             <span class="tag">Temporada 2026-27</span>
@@ -728,6 +729,7 @@
             <div><span class="venue" id="hub-venue"></span></div>
             <div class="probbar"><div class="pw" id="prob-w" style="width:50%"></div><div class="pl" id="prob-l" style="width:50%"></div></div>
             <div class="prob-labels"><span class="gold" id="prob-wt">Vitória 50%</span><span style="color:#ff9d94;" id="prob-lt">Derrota 50%</span></div>
+            <div id="hub-wait" class="hidden" style="margin:14px 0 4px; padding:14px; border:1px solid var(--gold-dim); border-radius:12px; background:rgba(217,164,65,.07);"><p id="hub-wait-text" style="margin:0 0 10px; font-weight:700;"></p><button class="btn" id="btn-hub-room" type="button">Abrir a sala</button></div>
             <div class="hub-actions">
               <button class="btn primary" id="btn-play-next" type="button">▶ Jogar próxima partida</button>
               <button class="btn wine" id="btn-skip-all" type="button">⏭ Direto ao fim</button>
@@ -1123,6 +1125,30 @@
         const t = $("toast"); t.textContent = msg; t.classList.add("show");
         clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 3200);
       }
+      const TOAST_THROTTLE = {};
+      function toastThrottled(key, msg, ms) {
+        const now = Date.now();
+        if (TOAST_THROTTLE[key] && now - TOAST_THROTTLE[key] < (ms || 30000)) return;
+        TOAST_THROTTLE[key] = now;
+        toast(msg);
+      }
+      /* NENHUMA escrita no Firestore pode conter array dentro de array,
+         undefined, NaN ou Infinity — o servidor recusa a gravação
+         inteira ("Nested arrays are not supported"). fsClean é a última
+         linha de defesa de TODAS as gravações (salas, salasCarreira e
+         ranking): copia o valor removendo undefined, trocando
+         NaN/Infinity por 0 e desembrulhando qualquer array aninhado. */
+      function fsClean(v) {
+        if (v === undefined) return null;
+        if (typeof v === "number") return isFinite(v) ? v : 0;
+        if (Array.isArray(v)) return v.map((x) => Array.isArray(x) ? { itens: fsClean(x) } : fsClean(x));
+        if (v && typeof v === "object") {
+          const out = {};
+          Object.keys(v).forEach((k) => { if (v[k] !== undefined && typeof v[k] !== "function") out[k] = fsClean(v[k]); });
+          return out;
+        }
+        return v;
+      }
       function initials(name) {
         const parts = String(name).replace(/[^A-Za-zÀ-ÿ' ]/g, "").split(/\s+/).filter(Boolean);
         if (!parts.length) return "??";
@@ -1501,7 +1527,7 @@
       }
       async function syncRankingTeamName() {
         if (!db || !currentUser || !currentUser.email) return;
-        try { await db.collection("ranking").doc(currentUser.email).update({ time: teamName(), nome: coachName() }); } catch (e) { /* sem registro no ranking ainda — tudo bem */ }
+        try { await db.collection("ranking").doc(currentUser.email).update(fsClean({ time: teamName(), nome: coachName() })); } catch (e) { /* sem registro no ranking ainda — tudo bem */ }
       }
       function saveTeamIdentity(name, logoId, coach) {
         const prev = getTeamIdentity();
@@ -1597,16 +1623,20 @@
           }));
         } catch (e) { /* a sala atualiza no finishOnlineDraft de qualquer jeito */ }
       }
-      function confirmSetup() {
+      async function confirmSetup() {
         const coach = $("setup-coach-name").value.trim() || defaultCoachName();
         const name = $("setup-team-name").value.trim() || defaultTeamName();
         saveTeamIdentity(name, setupLogo || teamLogoId(), coach);
         syncCoachProfile(coach);
         if (SETUP_MODE === "online" || SETUP_MODE === "online-career") {
           syncRoomIdentity();
-          /* refazer o draft: libera as reservas do draft anterior antes
-             de sortear de novo — os atletas voltam pro pool da sala */
-          releaseMyDraftClaims();
+          /* refazer o draft: AGUARDA liberar as reservas do draft
+             anterior e derruba meu pronto/timeData ANTES de abrir o
+             novo draft — o líder não pode iniciar a sala com meu time
+             velho (cujas reservas já voltaram pro pool) enquanto eu
+             ainda estou draftando. Se a sala já começou, não abre. */
+          const cleared = await clearMyDraftState();
+          if (!cleared) { toast("A sala já começou — não dá mais para refazer o time."); showView("online"); return; }
           ONLINE_DRAFT = true;
           $("btn-start-cup").textContent = "Fechar meu time da sala";
           startDraft();
@@ -1622,6 +1652,11 @@
           ONLINE_DRAFT = false;
           DRAFT_PURPOSE = "cup";
           $("btn-start-cup").textContent = "Começar a NBA Cup";
+          /* começar uma campanha solo descarta o save da Copa: se ele
+             era de uma sala em andamento, meu time vira CPU lá para a
+             sala não ficar travada esperando um jogador que saiu */
+          const prevSave = loadCampaign();
+          if (prevSave && prevSave.onlineRoom && prevSave.stage !== "done") await markCupAbandoned(prevSave.onlineRoom);
           CAMP = null;
           clearCampaignSave();
           startDraft();
@@ -1648,6 +1683,7 @@
         if (c.stage === "qf") return "Quartas de final";
         if (c.stage === "sf") return "Semifinal";
         if (c.stage === "final") return "Final da NBA Cup";
+        if (c.stage === "wait") return "Aguardando a sala";
         if (c.stage === "done") return "Campanha encerrada";
         return "";
       }
@@ -1883,7 +1919,13 @@
       $("btn-start-draft").addEventListener("click", () => openSetup("solo", "home"));
       $("btn-continue").addEventListener("click", () => {
         const saved = loadCampaign();
-        if (saved) { CAMP = saved; openHub(); } else toast("Nenhuma campanha salva encontrada.");
+        if (saved) {
+          CAMP = saved;
+          /* save online: entra na sala (listener + merge + estado
+             derivado) antes de mostrar o hub */
+          if (CAMP.onlineRoom && db) enterRoom(CAMP.onlineRoom, "cup", true);
+          openHub();
+        } else toast("Nenhuma campanha salva encontrada.");
       });
       $("btn-start-cup").addEventListener("click", () => {
         if (!DRAFT || DRAFT.picks.length < 5 || !DRAFT.coach) return;
@@ -1935,13 +1977,15 @@
           trophyAwarded: !!CAMP.trophyAwarded, rankingRecorded: !!CAMP.rankingRecorded, endReason: CAMP.endReason || null,
           coach: CAMP.myTeam.coach || null,
           onlineRoom: CAMP.onlineRoom || null, onlineTeams: CAMP.onlineTeams || null,
-          onlineSeed: (CAMP.onlineSeed != null ? CAMP.onlineSeed : null), onlineKey: CAMP.onlineKey || null
+          onlineSeed: (CAMP.onlineSeed != null ? CAMP.onlineSeed : null), onlineKey: CAMP.onlineKey || null,
+          onlineHide: !!CAMP.onlineHide, waiting: CAMP.waiting || null,
+          onlineSeq: CAMP.onlineSeq || 0, onlineAckSeq: CAMP.onlineAckSeq || 0, onlinePubHash: CAMP.onlinePubHash || null
         };
       }
       function deserializeCampaign(d) {
         if (!d || !d.picks) return null;
         const mine = { abbr: "YOU", name: userTeamName(), city: "Sua casa", isUser: true, players: d.picks, avgTop5: d.picks.reduce((s, p) => s + p.rating, 0) / 5, coach: d.coach || null, coachRating: d.coach ? d.coach.rating : null };
-        return { myTeam: mine, groups: d.groups, myGroup: d.myGroup, stage: d.stage, groupRound: d.groupRound, wins: d.wins, losses: d.losses, tourStats: normTourStats(d.tourStats), gameBoxes: d.gameBoxes || {}, userGames: d.userGames || [], bracket: d.bracket || null, champion: d.champion || null, perfect: d.perfect !== false, startedAt: d.startedAt || Date.now(), trophyAwarded: !!d.trophyAwarded, rankingRecorded: !!d.rankingRecorded, endReason: d.endReason || null, onlineRoom: d.onlineRoom || null, onlineTeams: d.onlineTeams || null, onlineSeed: (d.onlineSeed != null ? d.onlineSeed : null), onlineKey: d.onlineKey || null, lastStats: null };
+        return { myTeam: mine, groups: d.groups, myGroup: d.myGroup, stage: d.stage, groupRound: d.groupRound, wins: d.wins, losses: d.losses, tourStats: normTourStats(d.tourStats), gameBoxes: d.gameBoxes || {}, userGames: d.userGames || [], bracket: d.bracket || null, champion: d.champion || null, perfect: d.perfect !== false, startedAt: d.startedAt || Date.now(), trophyAwarded: !!d.trophyAwarded, rankingRecorded: !!d.rankingRecorded, endReason: d.endReason || null, onlineRoom: d.onlineRoom || null, onlineTeams: d.onlineTeams || null, onlineSeed: (d.onlineSeed != null ? d.onlineSeed : null), onlineKey: d.onlineKey || null, onlineHide: !!d.onlineHide, waiting: d.waiting || null, onlineSeq: d.onlineSeq || 0, onlineAckSeq: d.onlineAckSeq || 0, onlinePubHash: d.onlinePubHash || null, lastStats: null };
       }
       /* ---- standings ---- */
       function groupStandings(g) {
@@ -2143,7 +2187,7 @@
         let sa = 0, sb = 0;
         const events = [];
         let period = 1, clock = 720, offense = Math.random() < 0.5 ? "A" : "B", guard = 0;
-        const push = (type, side, text, major, actor) => { if (detailed) events.push({ period, clock: Math.max(0, Math.round(clock)), type, side, text, sa, sb, major: !!major, actor: actor || null, boxA: rotA.map((pl) => { const s = stats[teamA.abbr + "|" + pl.name]; return [s.pts, s.reb, s.ast, s.tpm]; }) }); };
+        const push = (type, side, text, major, actor) => { if (detailed) events.push({ period, clock: Math.max(0, Math.round(clock)), type, side, text, sa, sb, major: !!major, actor: actor || null, boxA: rotA.map((pl) => { const s = stats[teamA.abbr + "|" + pl.name]; return [s.pts, s.reb, s.ast, s.tpm]; }), boxB: rotB.map((pl) => { const s = stats[teamB.abbr + "|" + pl.name]; return [s.pts, s.reb, s.ast, s.tpm]; }) }); };
         while (guard++ < 4000) {
           const offIsA = offense === "A";
           const offTeam = offIsA ? teamA : teamB, defTeam = offIsA ? teamB : teamA;
@@ -2238,9 +2282,9 @@
       function currentUserMatch() {
         if (!CAMP || CAMP.stage === "done") return null;
         if (CAMP.stage === "group") { const f = userGroupFixture(); return f ? { kind: "group", ref: f, oppAbbr: f.a === "YOU" ? f.b : f.a, label: "Fase de grupos · jogo " + (CAMP.groupRound + 1) + " de 4" } : null; }
-        if (CAMP.stage === "qf") { const m = bracketMatchOf(CAMP.bracket.qf); return m ? { kind: "qf", ref: m, oppAbbr: m.a === "YOU" ? m.b : m.a, label: "Quartas de final" } : null; }
-        if (CAMP.stage === "sf") { const m = bracketMatchOf(CAMP.bracket.sf); return m ? { kind: "sf", ref: m, oppAbbr: m.a === "YOU" ? m.b : m.a, label: "Semifinal" } : null; }
-        if (CAMP.stage === "final") { const m = CAMP.bracket.f; return (m && !m.played) ? { kind: "final", ref: m, oppAbbr: m.a === "YOU" ? m.b : m.a, label: "Final da NBA Cup" } : null; }
+        if (CAMP.stage === "qf" && CAMP.bracket) { const m = bracketMatchOf(CAMP.bracket.qf); return m ? { kind: "qf", ref: m, oppAbbr: m.a === "YOU" ? m.b : m.a, label: "Quartas de final" } : null; }
+        if (CAMP.stage === "sf" && CAMP.bracket) { const m = bracketMatchOf(CAMP.bracket.sf); return m ? { kind: "sf", ref: m, oppAbbr: m.a === "YOU" ? m.b : m.a, label: "Semifinal" } : null; }
+        if (CAMP.stage === "final" && CAMP.bracket) { const m = CAMP.bracket.f; return (m && !m.played) ? { kind: "final", ref: m, oppAbbr: m.a === "YOU" ? m.b : m.a, label: "Final da NBA Cup" } : null; }
         return null;
       }
       function recordMatchScore(ref, userScore, oppScore, oppAbbr) {
@@ -2330,6 +2374,35 @@
           p.form = Math.max(-3, Math.min(3, (p.form || 0) + delta));
           return { name: p.name, delta, form: p.form, pts: s.pts, reb: s.reb, ast: s.ast };
         });
+        if (CAMP.onlineRoom) {
+          /* ONLINE: nada de simular o resto do torneio com placeholder
+             dos outros humanos. O estado (tabela, chave, semifinal,
+             final, campeão) é DERIVADO dos resultados publicados na
+             sala + jogos IA×IA/CPU com seed — igual em todo aparelho.
+             Se a sala ainda não carregou neste aparelho, avanço só o
+             meu jogo e fico aguardando a sala (nunca invento o resto). */
+          if (!cupRecomputeDerived()) {
+            if (won) CAMP.wins++; else { CAMP.losses++; CAMP.perfect = false; }
+            CAMP.userGames.push({ label: match.label, oppName: opp.name, oppAbbr: match.oppAbbr, sf: userScore, sa: oppScore, win: won });
+            if (match.kind === "group") {
+              CAMP.groupRound++;
+              if (CAMP.groupRound >= 4) { CAMP.stage = "wait"; CAMP.waiting = { phase: "group", names: [], text: "Aguardando os outros jogadores da sala terminarem os jogos de grupo para montar o mata-mata." }; }
+            } else if (match.kind === "qf") {
+              CAMP.stage = "wait"; CAMP.endReason = won ? null : "qf";
+              CAMP.waiting = { phase: won ? "sf" : "champion", names: [], text: won ? "Aguardando as outras quartas de final da sala para montar a semifinal." : "Você caiu nas quartas de final. Aguardando a sala para sair o campeão." };
+            } else if (match.kind === "sf") {
+              CAMP.stage = "wait"; CAMP.endReason = won ? null : "sf";
+              CAMP.waiting = { phase: won ? "final" : "champion", names: [], text: won ? "Aguardando a outra semifinal da sala para montar a final." : "Você caiu na semifinal. Aguardando a sala para sair o campeão." };
+            } else if (match.kind === "final") {
+              CAMP.stage = "done"; CAMP.waiting = null;
+              if (won) { CAMP.champion = "YOU"; CAMP.endReason = "champion"; awardTrophy(); recordRankingResult("title"); }
+              else { CAMP.champion = match.oppAbbr; CAMP.endReason = "final"; recordRankingResult("vice"); }
+            }
+          }
+          saveCampaign();
+          publishRoomProgress();
+          return { won, formChanges };
+        }
         if (won) CAMP.wins++; else { CAMP.losses++; CAMP.perfect = false; }
         CAMP.userGames.push({ label: match.label, oppName: opp.name, oppAbbr: match.oppAbbr, sf: userScore, sa: oppScore, win: won });
         /* progressão */
@@ -2406,9 +2479,19 @@
       }
       function openHub() {
         if (!CAMP) { showView("home"); return; }
+        /* campanha da sala: entra na sala (listener) se ainda não
+           entrou e recalcula o estado derivado do documento */
+        if (CAMP.onlineRoom && db && ROOM_CODE !== CAMP.onlineRoom) enterRoom(CAMP.onlineRoom, "cup", true);
+        if (CAMP.onlineRoom) cupRecomputeDerived();
         if (CAMP.stage === "done") { showEnd(); return; }
         const match = currentUserMatch();
-        if (!match) { showEnd(); return; }
+        if (!match) {
+          if (CAMP.onlineRoom && CAMP.stage === "wait") { renderHubWaiting(); return; }
+          showEnd(); return;
+        }
+        const waitEl = $("hub-wait"); if (waitEl) waitEl.classList.add("hidden");
+        document.querySelectorAll("#view-hub .vs-row, #view-hub .probbar, #view-hub .prob-labels").forEach((el) => { el.style.display = ""; });
+        $("btn-play-next").classList.remove("hidden"); $("btn-skip-all").classList.remove("hidden");
         const opp = teamByAbbr(match.oppAbbr);
         $("hub-record").textContent = CAMP.wins + "V · " + CAMP.losses + "D";
         $("hub-stage").textContent = match.label + (CAMP.stage === "group" ? " · " + gamesLeftText(Math.max(0, 4 - CAMP.groupRound)) : "");
@@ -2433,9 +2516,11 @@
         $("hub-opp-logo").innerHTML = logoHTML(match.oppAbbr, true);
         $("hub-opp").textContent = opp.name;
         const oppStar = opp.players && opp.players.length ? opp.players.slice().sort((a, b) => b.rating - a.rating)[0] : null;
-        $("hub-opp-where").textContent = (oppStar ? "★ " + oppStar.name + " · " : "") + "Média " + teamStrength(opp).toFixed(1).replace(".", ",");
+        $("hub-opp-where").textContent = (oppStar ? "★ " + oppStar.name + " · " : "") + (hideStrengths() ? "" : "Média " + teamStrength(opp).toFixed(1).replace(".", ","));
         $("hub-venue").innerHTML = venueHTML(match);
-        const p = winProb(CAMP.myTeam, opp, match.kind);
+        const p = (CAMP.onlineRoom && /^H\d+$/.test(match.oppAbbr))
+          ? winProb(cupCanonTeam(CAMP.onlineKey, cupHumansByKey()), cupCanonTeam(match.oppAbbr, cupHumansByKey()), match.kind)
+          : winProb(CAMP.myTeam, opp, match.kind);
         $("prob-w").style.width = p + "%"; $("prob-l").style.width = (100 - p) + "%";
         $("prob-wt").textContent = "Vitória " + p + "%"; $("prob-lt").textContent = "Derrota " + (100 - p) + "%";
         renderHubGroup();
@@ -2457,6 +2542,33 @@
         else bc.classList.add("hidden");
         showView("hub");
       }
+      /* estado de espera da sala: terminei minha parte, mas a próxima
+         fase só é montada quando todos os humanos ativos publicarem —
+         nada de chave/campeão placeholder. Navegação livre. */
+      function renderHubWaiting() {
+        $("hub-record").textContent = CAMP.wins + "V · " + CAMP.losses + "D";
+        $("hub-stage").textContent = "Aguardando a sala";
+        $("hub-title").textContent = CAMP.bracket ? "Mata-mata" : CAMP.groups[CAMP.myGroup].name;
+        $("hub-next-label").textContent = "Aguardando a sala";
+        const w = CAMP.waiting || { text: "Aguardando os outros jogadores da sala." };
+        const waitEl = $("hub-wait");
+        if (waitEl) { waitEl.classList.remove("hidden"); $("hub-wait-text").textContent = "⏳ " + w.text; }
+        document.querySelectorAll("#view-hub .vs-row, #view-hub .probbar, #view-hub .prob-labels").forEach((el) => { el.style.display = "none"; });
+        $("btn-play-next").classList.add("hidden"); $("btn-skip-all").classList.add("hidden");
+        const bandImg = $("hub-band-img");
+        if (bandImg) { bandImg.src = COURT_DATA; bandImg.alt = ""; const cap = $("hub-band-cap"); if (cap) cap.textContent = ""; }
+        $("hub-venue").innerHTML = "";
+        renderHubGroup();
+        $("hub-starters").innerHTML = CAMP.myTeam.players.map((pl) =>
+          '<div style="display:flex; align-items:center; gap:10px; padding:7px 0; border-top:1px dashed var(--line);">' + faceHTML(pl.name, "sm") +
+          '<span style="flex:1;"><b>' + esc(pl.name) + '</b> <span class="faint">· ' + pl.pos + " · " + esc(TEAMS[pl.abbr].name) + '</span></span>' +
+          '<span class="rating" style="font-size:1.15rem;">' + effRating(pl, true) + "</span></div>").join("");
+        const bc = $("hub-bracket-card");
+        if (CAMP.bracket) { bc.classList.remove("hidden"); $("hub-bracket").innerHTML = bracketHTML(); }
+        else bc.classList.add("hidden");
+        showView("hub");
+      }
+      $("btn-hub-room").addEventListener("click", () => { if (CAMP && CAMP.onlineRoom) enterRoom(CAMP.onlineRoom, "cup"); });
       $("btn-play-next").addEventListener("click", () => { const m = currentUserMatch(); if (m) startLiveGame(m); });
       /* velocidade */
       function wireSpeedSeg(id) {
@@ -2486,7 +2598,7 @@
       const periodLabel = (p) => p <= 4 ? "Q" + p : (p === 5 ? "OT" : "OT" + (p - 4));
       function startLiveGame(match) {
         const opp = teamByAbbr(match.oppAbbr);
-        const res = simGame(CAMP.myTeam, opp, true, null, match.kind);
+        const res = cupUserGameSim(match, true);
         PLAY = { res, match, idx: 0, paused: false, timer: null, done: false, myPlayers: CAMP.myTeam.players };
         $("game-stage").textContent = match.label;
         $("game-venue").innerHTML = venueHTML(match);
@@ -2494,7 +2606,7 @@
         $("sb-logo-b").innerHTML = logoHTML(match.oppAbbr, true);
         const gc = $("game-coach");
         if (gc) {
-          const mc = CAMP.myTeam.coach, oc = COACHES[match.oppAbbr];
+          const mc = CAMP.myTeam.coach, oc = COACHES[match.oppAbbr] || (opp.coach ? { nome: opp.coach.name, rating: opp.coach.rating } : null);
           gc.innerHTML = '<h4>Técnicos na lateral da quadra</h4><div class="duel"><span class="cc">Seu técnico: ' + (mc ? coachFaceHTML(mc, "md") + "<span><b>" + esc(mc.name) + "</b><br />nota " + mc.rating + " · bônus +" + coachBonusText(mc.rating) + " · instruindo seu time</span>" : "—") + '</span>' +
             '<span class="vs">×</span><span class="cc">' + esc(opp.name) + ": " + (oc ? coachFaceHTML({ abbr: match.oppAbbr, name: oc.nome }, "md") + "<span><b>" + esc(oc.nome) + "</b><br />nota " + oc.rating + " · bônus +" + coachBonusText(oc.rating) + "</span>" : "—") + '</span></div>';
         }
@@ -2624,7 +2736,7 @@
           $("post-table").innerHTML = bracketHTML();
         }
         $("post-leaders").innerHTML = leadersHTML("pts", "Pontos por jogo") + leadersHTML("ast", "Assistências por jogo") + leadersHTML("reb", "Rebotes por jogo") + leadersHTML("tpm", "Bolas de 3 por jogo");
-        $("btn-post-next").textContent = CAMP.stage === "done" ? "Ver o desfecho →" : "Próximo jogo →";
+        $("btn-post-next").textContent = CAMP.stage === "done" ? "Ver o desfecho →" : CAMP.stage === "wait" ? "Aguardando a sala →" : "Próximo jogo →";
         showView("post");
       }
       $("btn-post-next").addEventListener("click", () => { if (CAMP.stage === "done") showEnd(); else openHub(); });
@@ -2638,6 +2750,11 @@
         return pick(["É campeão! A taça da NBA Cup tem dono!", "Drama, suor e glória: campeão da NBA Cup!", "Noite de gala: o quinteto levanta a NBA Cup!"]);
       }
       function showEnd() {
+        if (CAMP && CAMP.onlineRoom) {
+          if (db && ROOM_CODE !== CAMP.onlineRoom) enterRoom(CAMP.onlineRoom, "cup", true);
+          cupRecomputeDerived();
+          if (CAMP.stage !== "done") { openHub(); return; }
+        }
         /* Ranking atualizado sempre que uma campanha termina: se a gravação
            feita na hora da final falhou, tenta de novo ao mostrar o fim. */
         if (CAMP && CAMP.stage === "done" && !CAMP.rankingRecorded) {
@@ -2738,13 +2855,12 @@
         img.src = TROPHY_DATA;
       });
       $("btn-rematch").addEventListener("click", () => {
+        /* revanche é campanha SOLO de verdade: sem sala, sem chave,
+           sem seed e sem times da sala — nada é publicado na sala */
         const picks = CAMP.myTeam.players.map((p) => ({ ...p, form: 0 }));
         const coach = CAMP.myTeam.coach || null;
-        const roomCode = CAMP.onlineRoom || null, roomTeams = CAMP.onlineTeams || null;
         CAMP = createCampaign(picks, coach);
-        if (roomCode) { CAMP.onlineRoom = roomCode; CAMP.onlineTeams = roomTeams; }
         saveCampaign();
-        if (roomCode) publishRoomProgress();
         openHub();
       });
       $("btn-new-draft").addEventListener("click", () => openSetup("solo", "end"));
@@ -2754,28 +2870,43 @@
       /* Documento ranking/{email}: nome, email, time, titulos, vices, atualizadoEm.
          Escrita só do dono logado (regra do Firestore); leitura pública.
          A tela mostra o nome do time (jogador embaixo), títulos e vices — e-mail nunca aparece. */
+      let RANKING_INFLIGHT = false;
       async function recordRankingResult(kind) {
         if (!db || !currentUser || !currentUser.email || !CAMP || CAMP.rankingRecorded) return;
+        /* trava contra chamadas concorrentes (processUserGame, showEnd
+           e o estado derivado podem chamar ao mesmo tempo) */
+        if (RANKING_INFLIGHT) return;
+        RANKING_INFLIGHT = true;
         const email = currentUser.email;
         const ref = db.collection("ranking").doc(email);
+        /* idempotente POR SALA: o mapa salasRegistradas no documento do
+           ranking é a fonte da verdade — título/vice entra uma única
+           vez por sala, mesmo se o save local se perder e a campanha
+           for reconstruída do documento da sala */
+        const regKey = CAMP.onlineRoom ? "cup-" + CAMP.onlineRoom : "solo-" + (CAMP.startedAt || 0);
         try {
           await db.runTransaction(async (tx) => {
             const snap = await tx.get(ref);
             const d = snap.exists ? snap.data() : { titulos: 0, vices: 0 };
-            tx.set(ref, {
+            const salas = Object.assign({}, d.salasRegistradas || {});
+            if (salas[regKey]) return; /* já registrado: não soma de novo */
+            salas[regKey] = kind === "title" ? "titulo" : "vice";
+            tx.set(ref, fsClean(Object.assign({}, d, {
               nome: currentUser.displayName || email.split("@")[0],
               email: email,
               time: teamName(),
               titulos: (d.titulos || 0) + (kind === "title" ? 1 : 0),
               vices: (d.vices || 0) + (kind === "vice" ? 1 : 0),
+              salasRegistradas: salas,
               atualizadoEm: new Date().toISOString()
-            });
+            })));
           });
           /* só marca como registrado DEPOIS que salvou: se a gravação falhar
              (sem internet, por exemplo), a tela final tenta de novo */
           CAMP.rankingRecorded = true;
           saveCampaign();
         } catch (e) { /* ranking fora do ar não pode travar o jogo; showEnd tenta de novo */ }
+        RANKING_INFLIGHT = false;
       }
       function openRanking() { showView("ranking"); loadRanking(); }
       async function loadRanking() {
@@ -2825,7 +2956,7 @@
       document.querySelectorAll(".btn-quit").forEach((b) => b.addEventListener("click", () => $("modal-quit").classList.remove("hidden")));
       $("btn-quit-home").addEventListener("click", () => $("modal-quit").classList.remove("hidden"));
       $("btn-quit-cancel").addEventListener("click", () => $("modal-quit").classList.add("hidden"));
-      $("btn-quit-confirm").addEventListener("click", () => {
+      $("btn-quit-confirm").addEventListener("click", async () => {
         $("modal-quit").classList.add("hidden");
         /* desistir no meio de uma partida AO VIVO do Modo Carreira só
            interrompe a narração: a partida NÃO foi registrada, continua
@@ -2838,10 +2969,17 @@
           return;
         }
         stopPlayback();
-        /* desistir no meio do draft online libera as minhas reservas —
-           os atletas voltam pro draft dos outros jogadores da sala */
-        if (ONLINE_DRAFT) releaseMyDraftClaims();
+        /* desistir no meio do draft online libera as minhas reservas e
+           derruba meu pronto/timeData (aguardando a gravação) — os
+           atletas voltam pro draft dos outros e o líder não inicia a
+           sala com meu time velho */
+        if (ONLINE_DRAFT) await clearMyDraftState();
         ONLINE_DRAFT = false;
+        /* desistir de uma campanha online em andamento: meu time vira
+           CPU na sala (resultados publicados continuam valendo, os
+           restantes são simulados com seed) para a sala não travar */
+        const quitCamp = CAMP || loadCampaign();
+        if (quitCamp && quitCamp.onlineRoom && quitCamp.stage !== "done") await markCupAbandoned(quitCamp.onlineRoom);
         CAMP = null;
         DRAFT = null;
         clearCampaignSave();
@@ -2858,12 +2996,13 @@
         let guard = 0;
         while (CAMP && CAMP.stage !== "done" && guard++ < 20) {
           const m = currentUserMatch();
-          if (!m) break;
-          const res = simGame(CAMP.myTeam, teamByAbbr(m.oppAbbr), false, null, m.kind);
+          if (!m) break; /* aguardando a sala: para aqui, sem inventar o resto */
+          const res = cupUserGameSim(m, false);
           CAMP.lastStats = res.stats;
           processUserGame(res, m);
         }
-        if (CAMP) showEnd();
+        if (CAMP && CAMP.stage === "done") showEnd();
+        else if (CAMP) openHub();
       });
 
       /* ================= ONLINE — SALAS COM CODIGO (Firestore) =================
@@ -2993,14 +3132,16 @@
         return "Algo deu errado com a sala (" + ((e && e.code) || "erro") + "). Tente de novo.";
       }
       async function roomTransact(fn) {
-        if (!db || !ROOM_CODE) return;
+        if (!db || !ROOM_CODE) return false;
+        let applied = false;
         await db.runTransaction(async (tx) => {
           const ref = roomDoc(ROOM_CODE);
           const snap = await tx.get(ref);
           if (!snap.exists) return;
           const patch = fn(snap.data());
-          if (patch) tx.update(ref, patch);
+          if (patch) { tx.update(ref, fsClean(patch)); applied = true; }
         });
+        return applied;
       }
       /* ============ RESERVA EM TEMPO REAL DO DRAFT (draftClaims) ============
          Mapa no documento da sala: chave = nome do atleta (jogador) ou
@@ -3031,18 +3172,24 @@
       /* retorna "ok" (reservei ou já era meu), "taken" (outro reservou
          primeiro) ou "error" (rede/servidor) */
       async function claimDraftKey(key) {
-        if (!db || !ROOM_CODE || !currentUser) return "ok";
+        /* fail-closed: draft online sem servidor/sala/usuário NÃO
+           reserva nada — retorna erro e o pick é rejeitado, nunca
+           "ok" silencioso que duplicaria jogador entre times */
+        if (!db || !ROOM_CODE || !currentUser) return "error";
         let result = "error";
         try {
           await db.runTransaction(async (tx) => {
             const ref = roomDoc(ROOM_CODE);
             const snap = await tx.get(ref);
             if (!snap.exists) { result = "error"; return; }
-            const claims = Object.assign({}, snap.data().draftClaims || {});
+            const data = snap.data();
+            const me = (data.membros || []).find((m) => m.email === currentUser.email);
+            if (data.estado !== "aguardando" || !me || me.status !== "aceito") { result = "error"; return; }
+            const claims = Object.assign({}, data.draftClaims || {});
             const owner = claims[key];
             if (owner && owner !== currentUser.email) { result = "taken"; return; }
             claims[key] = currentUser.email;
-            tx.update(ref, { draftClaims: claims });
+            tx.update(ref, fsClean({ draftClaims: claims }));
             result = "ok";
           });
         } catch (e) { result = "error"; }
@@ -3059,6 +3206,49 @@
           Object.keys(claims).forEach((k) => { if (claims[k] === currentUser.email) changed = true; else next[k] = claims[k]; });
           return changed ? { draftClaims: next } : null;
         }).catch(() => {});
+      }
+      /* refazer/desistir do draft online: libera minhas reservas E
+         derruba meu pronto/timeData numa transação só, apenas com a
+         sala aguardando — quem chama AGUARDA isto antes de abrir o
+         novo draft, para o líder nunca iniciar com meu time velho.
+         Retorna true se gravou. */
+      async function clearMyDraftState() {
+        if (!db || !ROOM_CODE || !currentUser) return false;
+        try {
+          return await roomTransact((data) => {
+            if (data.estado !== "aguardando") return null;
+            const patch = { membros: (data.membros || []).map((m) => m.email === currentUser.email ? Object.assign({}, m, { pronto: false, timeData: null }) : m) };
+            const freed = stripClaimsOf(data.draftClaims, currentUser.email);
+            if (freed) patch.draftClaims = freed;
+            return patch;
+          });
+        } catch (e) { toastThrottled("draft-clear", "Não consegui liberar suas reservas na sala (" + ((e && e.code) || "erro") + ") — confira sua internet."); return false; }
+      }
+      /* abandonei a Copa online no meio do torneio: viro CPU na sala.
+         Meus resultados publicados continuam valendo; os jogos que
+         faltam são simulados com a seed da sala, idênticos para os
+         outros, e as barreiras de fase não travam mais em mim. */
+      async function markCupAbandoned(code) {
+        if (!db || !currentUser || !code) return false;
+        try {
+          let applied = false;
+          await db.runTransaction(async (tx) => {
+            const ref = db.collection("salas").doc(code);
+            const snap = await tx.get(ref);
+            if (!snap.exists) return;
+            const data = snap.data();
+            const membros = (data.membros || []).map((m) => m.email === currentUser.email ? Object.assign({}, m, { status: "saiu", cpu: true }) : m);
+            const patch = { membros: membros };
+            const freed = stripClaimsOf(data.draftClaims, currentUser.email);
+            if (freed) patch.draftClaims = freed;
+            tx.update(ref, fsClean(patch));
+            applied = true;
+          });
+          return applied;
+        } catch (e) {
+          toastThrottled("cup-abandon", "Não consegui registrar sua saída da sala (" + ((e && e.code) || "erro") + ") — abra a sala e saia por lá para a CPU assumir seu time.");
+          return false;
+        }
       }
       /* remove as reservas de um e-mail qualquer do mapa (líder removendo
          um jogador, ou o próprio jogador saindo da sala) */
@@ -3077,20 +3267,35 @@
         return changed ? next : null;
       }
       function leaveRoomListener() { if (roomUnsub) { try { roomUnsub(); } catch (e) {} roomUnsub = null; } }
-      function enterRoom(code, kind) {
+      function enterRoom(code, kind, quiet) {
         if (!db) { toast("As salas online não carregaram. Verifique sua internet e recarregue a página."); return; }
         leaveRoomListener();
         ROOM_KIND = kind || "cup";
         ROOM_CODE = code; ROOM = null; ROOM_MY_TEAM = null;
         $("online-join").classList.add("hidden");
         $("online-room").classList.remove("hidden");
-        showView("online");
+        if (!quiet) showView("online");
         roomUnsub = roomDoc(code).onSnapshot((snap) => {
           if (!snap.exists) { ROOM = null; $("room-code-label").textContent = code; setRoomMsg("Esta sala não existe mais."); return; }
           ROOM = snap.data();
           const me = myMember();
           if (me && me.timeData) ROOM_MY_TEAM = me.timeData;
-          if (ROOM_KIND === "cup") mergeRoomResultsIntoCamp();
+          if (ROOM_KIND === "cup") {
+            /* merge + estado derivado a cada atualização do documento;
+               sem campanha carregada, retoma o save online desta sala
+               ou reconstrói a campanha do meu progresso publicado */
+            if (CAMP && CAMP.onlineRoom === code) {
+              cupRecomputeDerived();
+              publishRoomProgress();
+              refreshCupView();
+            } else if (!CAMP || !CAMP.onlineRoom) {
+              const saved = loadCampaign();
+              if (saved && saved.onlineRoom === code) { CAMP = saved; cupRecomputeDerived(); publishRoomProgress(); }
+              else if (!saved && me && me.pronto && me.progresso && ((me.progresso.resultados || []).length || (me.progresso.mataMata || []).length || me.progresso.fim)) {
+                rebuildOnlineCampaignFromRoom();
+              }
+            }
+          }
           renderRoom();
           /* draft online em andamento: reserva nova de outro jogador
              atualiza a minha lista na hora (some do sorteio e quem já
@@ -3108,11 +3313,26 @@
         ROOM_KIND = kind || "cup";
         const btn = $(ROOM_KIND === "career" ? "btn-career-online-create" : "btn-online-create"); btn.disabled = true;
         try {
-          let code = genRoomCode(), tries = 0;
-          while (tries++ < 5) { const s = await roomDoc(code).get(); if (!s.exists) break; code = genRoomCode(); }
-          const doc = { codigo: code, lider: currentUser.email, estado: "aguardando", ocultarForcas: false, draftClaims: {}, criadoEm: Date.now(), membros: [memberEntry("aceito")] };
-          if (ROOM_KIND === "career") { doc.celebClaims = {}; doc.campeaoSala = null; doc.podio = null; doc.rankingRegistrado = null; }
-          await roomDoc(code).set(doc);
+          /* reivindica o código DENTRO de uma transação: se outro
+             aparelho criar a mesma sala no mesmo instante, um dos dois
+             perde a corrida e sorteia outro código — nunca sobrescreve
+             uma sala existente */
+          let code = null;
+          for (let tries = 0; tries < 8 && !code; tries++) {
+            const cand = genRoomCode();
+            const doc = { codigo: cand, lider: currentUser.email, estado: "aguardando", ocultarForcas: false, draftClaims: {}, criadoEm: Date.now(), membros: [memberEntry("aceito")] };
+            if (ROOM_KIND === "career") { doc.celebClaims = {}; doc.campeaoSala = null; doc.podio = null; doc.rankingRegistrado = null; }
+            let claimed = false;
+            await db.runTransaction(async (tx) => {
+              const ref = roomDoc(cand);
+              const snap = await tx.get(ref);
+              if (snap.exists) return;
+              tx.set(ref, fsClean(doc));
+              claimed = true;
+            });
+            if (claimed) code = cand;
+          }
+          if (!code) throw { code: "already-exists" };
           rememberRoom(code, ROOM_KIND);
           refreshOnlineHome();
           enterRoom(code, ROOM_KIND);
@@ -3138,15 +3358,39 @@
           const ativos = (data.membros || []).filter((m) => m.status === "pendente" || m.status === "aceito").length;
           if (ativos >= 30) { setJoinMsg("Esta sala já está cheia (30 jogadores)."); btn.disabled = false; return; }
           const entry = memberEntry("pendente");
+          /* estado e capacidade RECHECADOS dentro da transação: a
+             sala pode ter começado ou enchido entre a leitura e a
+             gravação. Quem já era participante (time pronto) e saiu no
+             meio do torneio volta como aceito, com o time dele — as
+             chaves H1/H2... da sala não podem mudar no meio do jogo. */
+          let outcome = "error";
           await db.runTransaction(async (tx) => {
             const s2 = await tx.get(roomDoc(code));
-            const membros = (s2.data().membros || []).filter((m) => m.email !== currentUser.email);
+            if (!s2.exists) { outcome = "gone"; return; }
+            const d2 = s2.data();
+            const membros0 = d2.membros || [];
+            const mine = membros0.find((m) => m.email === currentUser.email);
+            if (mine && mine.status !== "saiu" && mine.status !== "recusado") { outcome = "already"; return; }
+            if (d2.estado !== "aguardando") {
+              if (mine && mine.pronto && mine.timeData) {
+                tx.update(roomDoc(code), fsClean({ membros: membros0.map((m) => m.email === currentUser.email ? Object.assign({}, m, { status: "aceito", cpu: false }) : m) }));
+                outcome = "restored";
+              } else outcome = "started";
+              return;
+            }
+            const ativos2 = membros0.filter((m) => m.status === "pendente" || m.status === "aceito").length;
+            if (ativos2 >= 30) { outcome = "full"; return; }
+            const membros = membros0.filter((m) => m.email !== currentUser.email);
             membros.push(entry);
-            tx.update(roomDoc(code), { membros });
+            tx.update(roomDoc(code), fsClean({ membros }));
+            outcome = "pending";
           });
+          if (outcome === "started") { setJoinMsg((ROOM_KIND === "career" ? "A temporada desta sala já começou" : "O torneio desta sala já começou") + " — não dá mais para entrar. Peça uma sala nova pro líder."); btn.disabled = false; return; }
+          if (outcome === "full") { setJoinMsg("Esta sala já está cheia (30 jogadores)."); btn.disabled = false; return; }
+          if (outcome === "gone") { setJoinMsg("Sala não encontrada. Confira o código com quem te convidou."); btn.disabled = false; return; }
           rememberRoom(code, ROOM_KIND); refreshOnlineHome(); setJoinMsg("");
           enterRoom(code, ROOM_KIND);
-          toast("Pedido enviado! O líder da sala precisa te aceitar.");
+          toast(outcome === "restored" ? "Você voltou para a sala — seu time estava guardado." : outcome === "already" ? "Você já faz parte desta sala." : "Pedido enviado! O líder da sala precisa te aceitar.");
         } catch (e) { setJoinMsg(roomError(e)); }
         btn.disabled = false;
       }
@@ -3285,10 +3529,15 @@
             if (!me.pronto) {
               text.textContent = "O torneio já começou e você não montou um time a tempo — nesta sala você só acompanha. Na próxima, monte o time antes de o líder iniciar.";
             } else if (saved && saved.onlineRoom === ROOM_CODE && saved.stage !== "done") {
-              text.textContent = "Seu torneio está em andamento neste aparelho: " + saved.wins + "V · " + saved.losses + "D (" + stageLabel(saved) + "). Todo mundo na sala vê seu progresso aqui, em tempo real.";
+              text.textContent = saved.stage === "wait" && saved.waiting
+                ? saved.waiting.text + " Seu recorde: " + saved.wins + "V · " + saved.losses + "D."
+                : "Seu torneio está em andamento neste aparelho: " + saved.wins + "V · " + saved.losses + "D (" + stageLabel(saved) + "). Todo mundo na sala vê seu progresso aqui, em tempo real.";
               bHub.classList.remove("hidden"); bHub.textContent = "Continuar meu torneio";
-            } else if (me.progresso && me.progresso.fim) {
-              text.textContent = "Sua campanha na sala terminou: " + me.progresso.v + "V · " + me.progresso.d + "D" + (me.progresso.campeao ? " — você levantou a taça da sala! 🏆 O título já entrou no seu ranking." : ".") + " Acompanhe os outros jogadores até todo mundo terminar.";
+            } else if (me.progresso && ((me.progresso.resultados || []).length || (me.progresso.mataMata || []).length || me.progresso.fim)) {
+              text.textContent = me.progresso.fim
+                ? "Sua campanha na sala terminou: " + me.progresso.v + "V · " + me.progresso.d + "D" + (me.progresso.campeao ? " — você levantou a taça da sala! 🏆 O título já entrou no seu ranking." : ".") + " Acompanhe os outros jogadores até todo mundo terminar."
+                : "Seu torneio está em andamento na sala: " + me.progresso.v + "V · " + me.progresso.d + "D (" + (me.progresso.etapa || "") + "). Neste aparelho ele é reconstruído do documento da sala, sem perder nada.";
+              bHub.classList.remove("hidden"); bHub.textContent = me.progresso.fim ? "Ver o desfecho" : "Continuar meu torneio";
             } else {
               text.textContent = "O líder iniciou o torneio! Entre agora: o sorteio dos grupos é um só para a sala inteira — você e os outros jogadores caem nos grupos sorteados (iguais em todos os aparelhos) e os demais lugares são dos times da NBA.";
               bPlay.classList.remove("hidden"); bPlay.textContent = "Jogar meu torneio";
@@ -3327,13 +3576,25 @@
       }
       async function decideMember(email, accept) {
         try {
-          await roomTransact((data) => ({ membros: (data.membros || []).map((m) => m.email === email ? Object.assign({}, m, { status: accept ? "aceito" : "recusado" }) : m) }));
-          toast(accept ? "Jogador aceito na sala." : "Pedido recusado.");
+          const applied = await roomTransact((data) => {
+            if (data.estado !== "aguardando") return null;
+            const patch = { membros: (data.membros || []).map((m) => m.email === email ? Object.assign({}, m, { status: accept ? "aceito" : "recusado" }) : m) };
+            if (!accept) {
+              /* recusado libera as reservas do draft dele */
+              const freed = stripClaimsOf(data.draftClaims, email);
+              if (freed) patch.draftClaims = freed;
+              const freedCeleb = stripCelebClaimsOf(data.celebClaims, email);
+              if (freedCeleb) patch.celebClaims = freedCeleb;
+            }
+            return patch;
+          });
+          toast(applied ? (accept ? "Jogador aceito na sala." : "Pedido recusado.") : "A sala já começou — não dá mais para aceitar ou recusar jogadores.");
         } catch (e) { setRoomMsg(roomError(e)); }
       }
       async function kickMember(email) {
         try {
-          await roomTransact((data) => {
+          const applied = await roomTransact((data) => {
+            if (data.estado !== "aguardando") return null;
             const patch = { membros: (data.membros || []).filter((m) => m.email !== email) };
             /* jogador removido libera as reservas do draft dele */
             const freed = stripClaimsOf(data.draftClaims, email);
@@ -3342,7 +3603,7 @@
             if (freedCeleb) patch.celebClaims = freedCeleb;
             return patch;
           });
-          toast("Jogador removido da sala.");
+          toast(applied ? "Jogador removido da sala." : "A sala já começou — não dá mais para remover jogadores.");
         } catch (e) { setRoomMsg(roomError(e)); }
       }
       async function leaveRoom() {
@@ -3353,7 +3614,7 @@
                temporada tem o time assumido pela CPU — os resultados
                já publicados continuam valendo e a liga segue */
             const membros = (data.membros || []).map((m) => m.email === currentUser.email
-              ? Object.assign({}, m, { status: "saiu" }, (ROOM_KIND === "career" && data.estado === "jogando" && m.chave) ? { cpu: true } : {})
+              ? Object.assign({}, m, { status: "saiu" }, (data.estado === "jogando" && (ROOM_KIND === "cup" ? m.pronto : m.chave)) ? { cpu: true } : {})
               : m);
             const patch = { membros };
             /* quem sai libera as reservas do draft pros outros jogadores */
@@ -3383,6 +3644,15 @@
           CAREER = null;
           if (typeof crSave === "function") crSave();
         }
+        /* sair da sala da Copa: minha campanha local se desliga da
+           sala (para de publicar progresso nela); na sala, meu time
+           vira CPU e os outros derivam meus jogos restantes com seed */
+        if (kind === "cup" && CAMP && CAMP.onlineRoom === code) {
+          CAMP.onlineRoom = null; CAMP.onlineKey = null; CAMP.onlineSeed = null;
+          CAMP.waiting = null;
+          if (CAMP.stage === "wait") CAMP.stage = "group";
+          saveCampaign();
+        }
         ROOM = null; ROOM_CODE = null; ROOM_MY_TEAM = null;
         forgetRoom(code, kind);
         refreshOnlineHome();
@@ -3393,7 +3663,7 @@
       async function startRoomTournament() {
         const careerRoom = ROOM_KIND === "career";
         try {
-          await roomTransact((data) => {
+          const applied = await roomTransact((data) => {
             const prontos = (data.membros || []).filter((m) => m.status === "aceito" && m.pronto).length;
             if (data.estado !== "aguardando" || prontos < 2) return null;
             /* começou: o draft acabou, as reservas não servem mais.
@@ -3437,10 +3707,11 @@
             }
             return patch;
           });
+          if (!applied) { toast("Não foi possível iniciar: a sala já começou ou faltam jogadores com time pronto."); return; }
           toast(careerRoom ? "Temporada iniciada! Cada jogador entra pelo botão \"Jogar minha temporada\" na sala." : "Torneio iniciado! Cada jogador entra pelo botão \"Jogar meu torneio\" na sala.");
         } catch (e) { setRoomMsg(roomError(e)); toast(roomError(e)); }
       }
-      function finishOnlineDraft() {
+      async function finishOnlineDraft() {
         ROOM_MY_TEAM = {
           picks: DRAFT.picks.map((p) => ({ name: p.name, abbr: p.abbr, pos: p.pos, rating: p.rating, pts: p.pts, reb: p.reb, ast: p.ast, tpm: p.tpm, min: p.min, form: 0 })),
           coach: DRAFT.coach ? { abbr: DRAFT.coach.abbr, name: DRAFT.coach.name, team: DRAFT.coach.team, rating: DRAFT.coach.rating } : null
@@ -3448,10 +3719,20 @@
         const teamData = ROOM_MY_TEAM;
         DRAFT = null;
         ONLINE_DRAFT = false;
-        roomTransact((data) => ({
-          membros: (data.membros || []).map((m) => m.email === currentUser.email ? Object.assign({}, m, { status: "aceito", pronto: true, nome: coachName(), time: teamName(), logo: teamLogoId(), timeData: teamData }) : m)
-        })).then(() => toast(ROOM_KIND === "career" ? "Time pronto na sala! Agora é esperar o líder iniciar a temporada." : "Time pronto na sala! Agora é esperar o líder iniciar o torneio."))
-          .catch((e) => setRoomMsg(roomError(e)));
+        try {
+          /* só vale com a sala aguardando e eu aceito: se o líder
+             iniciou enquanto eu draftava, meu time NÃO entra por cima
+             do torneio já começado */
+          const applied = await roomTransact((data) => {
+            if (data.estado !== "aguardando") return null;
+            const me = (data.membros || []).find((m) => m.email === currentUser.email);
+            if (!me || me.status !== "aceito") return null;
+            return { membros: (data.membros || []).map((m) => m.email === currentUser.email ? Object.assign({}, m, { status: "aceito", pronto: true, nome: coachName(), time: teamName(), logo: teamLogoId(), timeData: teamData }) : m) };
+          });
+          toast(applied
+            ? (ROOM_KIND === "career" ? "Time pronto na sala! Agora é esperar o líder iniciar a temporada." : "Time pronto na sala! Agora é esperar o líder iniciar o torneio.")
+            : "A sala já começou — seu time não entrou nesta edição. Peça uma sala nova pro líder.");
+        } catch (e) { setRoomMsg(roomError(e)); toast(roomError(e)); }
         showView("online");
       }
       function humanTeamFrom(m, key) {
@@ -3507,7 +3788,7 @@
         const queues = { G: [], F: [], C: [] };
         td.picks.forEach((p) => queues[p.pos].push(Object.assign({}, p, { form: 0 })));
         const ordered = SLOT_ORDER.map((pos) => queues[pos].shift()).filter(Boolean);
-        const mine = { abbr: "YOU", name: teamName(), city: "Sua casa", isUser: true, players: ordered, avgTop5: ordered.reduce((s, p) => s + p.rating, 0) / ordered.length, coach: td.coach || null, coachRating: td.coach ? td.coach.rating : null };
+        const mine = { abbr: "YOU", name: me.member.time || teamName(), city: "Sua casa", isUser: true, players: ordered, avgTop5: ordered.reduce((s, p) => s + p.rating, 0) / ordered.length, coach: td.coach || null, coachRating: td.coach ? td.coach.rating : null };
         const swap = (k) => (k === myKey ? "YOU" : k);
         const groups = buildRoomDraw(seed, humans).map((g) => ({
           name: g.name,
@@ -3526,30 +3807,348 @@
       }
       function startOnlinePlay() {
         if (!ROOM || !ROOM_MY_TEAM) { toast("Monte seu time na sala primeiro."); return; }
+        const me = myMember();
+        /* nunca recomeça do zero por cima de uma campanha da sala:
+           save local desta sala retoma; sem save, mas com progresso
+           publicado, a campanha é reconstruída do documento */
+        const saved = loadCampaign();
+        if (saved && saved.onlineRoom === ROOM_CODE) {
+          CAMP = saved; HUB_GROUP_SEL = null;
+          cupRecomputeDerived(); publishRoomProgress(); openHub();
+          return;
+        }
+        if (me && me.progresso && ((me.progresso.resultados || []).length || (me.progresso.mataMata || []).length || me.progresso.fim)) {
+          if (rebuildOnlineCampaignFromRoom()) {
+            publishRoomProgress(); openHub();
+            toast("Sua campanha foi recuperada da sala — nada se perdeu.");
+            return;
+          }
+        }
         const built = createOnlineCampaign(roomSeed());
         if (!built) { toast("Não foi possível montar o sorteio da sala. Tente de novo."); return; }
         CAMP = built.camp;
         CAMP.onlineTeams = built.onlineTeams;
         HUB_GROUP_SEL = null;
+        cupRecomputeDerived();
         saveCampaign();
         publishRoomProgress();
         openHub();
         toast("Torneio da sala no ar! O sorteio dos grupos é o mesmo para todo mundo.");
       }
+      /* recuperação: sem save local, minha campanha nasce do documento
+         da sala (sorteio único + meus resultados publicados + merge
+         dos outros + estado derivado) */
+      function rebuildOnlineCampaignFromRoom() {
+        if (!ROOM || ROOM_KIND !== "cup") return false;
+        const built = createOnlineCampaign(roomSeed());
+        if (!built) return false;
+        CAMP = built.camp;
+        CAMP.onlineTeams = built.onlineTeams;
+        CAMP.startedAt = ROOM.iniciadoEm || CAMP.startedAt;
+        HUB_GROUP_SEL = null;
+        cupRecomputeDerived();
+        saveCampaign();
+        return true;
+      }
+      /* ============ ESTADO DERIVADO DA COPA ONLINE ============
+         O campeão era diferente em cada aparelho porque cada um montava
+         chave/semifinal/final/campeão localmente a partir de simulação
+         placeholder dos jogos do outro humano ainda não publicados.
+         Agora a estrutura é DERIVADA, a cada merge/snapshot/abrir hub/
+         carregar save, só de fatos compartilhados:
+         - resultado publicado na sala vence qualquer placeholder;
+         - jogo IA×IA (e de quem saiu/virou CPU) é simulado com seed
+           incluindo a fase e as chaves canônicas H1/H2... — idêntico
+           em todos os aparelhos;
+         - jogo de humano ativo ainda não publicado NÃO existe para a
+           derivação: a chave só nasce quando todos os humanos ativos
+           publicaram os 4 jogos de grupo, a semifinal quando as
+           quartas dos ativos estão publicadas, a final idem, e o
+           campeão só sai do resultado compartilhado da final.
+         Quem é eliminado aguarda e vê o desfecho real quando sair. */
+      const CUP_SEEDED = {};
+      function cupHumansByKey() {
+        const by = {};
+        roomReadyMembers().forEach((m, i) => { by["H" + (i + 1)] = m; });
+        return by;
+      }
+      /* time na forma canônica da sala: forma congelada (0), sem o
+         bônus assimétrico de dificuldade do time do usuário — os dois
+         lados da simulação semeada são tratados igual */
+      function cupCanonTeam(k, byKey) {
+        if (CAMP && CAMP.onlineRoom && CAMP.onlineRoom === ROOM_CODE && k === CAMP.onlineKey) {
+          return { abbr: k, name: CAMP.myTeam.name, city: "Sala online", isUser: false,
+            players: CAMP.myTeam.players.map((p) => Object.assign({}, p, { form: 0 })),
+            avgTop5: CAMP.myTeam.avgTop5, coach: CAMP.myTeam.coach || null,
+            coachRating: CAMP.myTeam.coachRating, coachName: CAMP.myTeam.coach ? CAMP.myTeam.coach.name : null };
+        }
+        const m = byKey && byKey[k];
+        if (m) {
+          const t = humanTeamFrom(m, k);
+          t.players = t.players.map((p) => Object.assign({}, p, { form: 0 }));
+          t.isUser = false;
+          return t;
+        }
+        return teamByAbbr(k);
+      }
+      function cupSeededSim(stage, a, b, byKey, detailed) {
+        const seed = (CAMP && CAMP.onlineRoom && CAMP.onlineRoom === ROOM_CODE && CAMP.onlineSeed != null) ? CAMP.onlineSeed : roomSeed();
+        const cacheKey = seed + "|" + stage + "|" + a + "|" + b + "|" + (detailed ? "d" : "s");
+        if (CUP_SEEDED[cacheKey]) return CUP_SEEDED[cacheKey];
+        const tA = cupCanonTeam(a, byKey), tB = cupCanonTeam(b, byKey);
+        const res = withSeededRandom("jogo|" + seed + "|" + stage + "|" + a + "|" + b,
+          () => simGame(tA, tB, !!detailed, null, stage));
+        CUP_SEEDED[cacheKey] = res;
+        return res;
+      }
+      /* simulação ÚNICA da partida do usuário, usada pela narração ao
+         vivo e pelo "direto ao fim": contra outro humano da sala o
+         resultado é semeado (mesma seed, chaves canônicas, forma 0 dos
+         dois lados, sempre detalhado para live e skip darem o mesmo
+         placar e o mesmo box nos dois aparelhos) */
+      function cupUserGameSim(match, detailed) {
+        const opp = teamByAbbr(match.oppAbbr);
+        if (!CAMP.onlineRoom || !/^H\d+$/.test(match.oppAbbr))
+          return simGame(CAMP.myTeam, opp, !!detailed, null, match.kind);
+        const byKey = cupHumansByKey();
+        const a = match.ref.a === "YOU" ? CAMP.onlineKey : match.ref.a;
+        const b = match.ref.b === "YOU" ? CAMP.onlineKey : match.ref.b;
+        const res = cupSeededSim(match.kind, a, b, byKey, true);
+        return cupResForUser(res, a, b);
+      }
+      /* resultado canônico -> minha perspectiva (eu no lado A, box com
+         chaves YOU|...) para narração, box ao vivo e pós-jogo */
+      function cupResForUser(res, a, b) {
+        const myKey = CAMP.onlineKey;
+        const stats = {};
+        Object.keys(res.stats).forEach((k) => {
+          const nk = k.indexOf(myKey + "|") === 0 ? "YOU" + k.slice(myKey.length) : k;
+          stats[nk] = Object.assign({}, res.stats[k], { abbr: nk.split("|")[0] });
+        });
+        if (a === myKey) return { sa: res.sa, sb: res.sb, events: res.events, stats: stats };
+        const events = res.events.map((ev) => {
+          const out = Object.assign({}, ev, {
+            sa: ev.sb, sb: ev.sa,
+            side: ev.side === "A" ? "B" : ev.side === "B" ? "A" : ev.side,
+            boxA: ev.boxB, boxB: ev.boxA
+          });
+          if (ev.type === "sys" && /^Fim do Q/.test(ev.text))
+            out.text = "Fim do Q" + ev.period + ": " + CAMP.myTeam.name + " " + ev.sb + " x " + ev.sa + " " + teamByAbbr(a).name + ".";
+          return out;
+        });
+        return { sa: res.sb, sb: res.sa, events: events, stats: stats };
+      }
+      const cupPairKey = (x, y) => x < y ? x + "|" + y : y + "|" + x;
+      /* fatos publicados na sala (todos os membros) + meus jogos locais
+         ainda não publicados — publicado sempre vence o local */
+      function cupPublishedResults() {
+        const group = {}, ko = {};
+        ((ROOM && ROOM.membros) || []).forEach((m) => {
+          const p = m.progresso;
+          if (!p) return;
+          (p.resultados || []).forEach((r) => { if (r && r.a && r.b) group[r.g + "|" + cupPairKey(r.a, r.b)] = r; });
+          (p.mataMata || []).forEach((r) => { if (r && r.a && r.b) ko[r.st + "|" + cupPairKey(r.a, r.b)] = r; });
+        });
+        const myKey = CAMP.onlineKey;
+        const canon = (k) => k === "YOU" ? myKey : k;
+        CAMP.groups[CAMP.myGroup].fixtures.forEach((f) => {
+          if (f.played && (f.a === "YOU" || f.b === "YOU")) {
+            const a = canon(f.a), b = canon(f.b), key = CAMP.myGroup + "|" + cupPairKey(a, b);
+            if (!group[key]) group[key] = { g: CAMP.myGroup, a: a, b: b, sa: f.sa, sb: f.sb, box: publishableBox(gameKeyOf(f)) };
+          }
+        });
+        if (CAMP.bracket) {
+          const add = (st, mt) => {
+            if (mt && mt.played && (mt.a === "YOU" || mt.b === "YOU")) {
+              const a = canon(mt.a), b = canon(mt.b), key = st + "|" + cupPairKey(a, b);
+              if (!ko[key]) ko[key] = { st: st, a: a, b: b, sa: mt.sa, sb: mt.sb, box: publishableBox(gameKeyOf(mt)) };
+            }
+          };
+          (CAMP.bracket.qf || []).forEach((mt) => add("qf", mt));
+          (CAMP.bracket.sf || []).forEach((mt) => add("sf", mt));
+          if (CAMP.bracket.f) add("f", CAMP.bracket.f);
+        }
+        return { group: group, ko: ko };
+      }
+      function cupRecomputeDerived() {
+        if (!CAMP || !CAMP.onlineRoom || !ROOM || ROOM_KIND !== "cup" || ROOM_CODE !== CAMP.onlineRoom || !currentUser) return false;
+        const byKey = cupHumansByKey();
+        const myKey = CAMP.onlineKey;
+        const activeKeys = Object.keys(byKey).filter((k) => byKey[k].status === "aceito");
+        const isActive = (k) => activeKeys.indexOf(k) >= 0;
+        const canon = (k) => k === "YOU" ? myKey : k;
+        const published = cupPublishedResults();
+        CAMP.gameBoxes = {}; CAMP.tourStats = {};
+        const adoptBox = (ref, box) => {
+          if (!box) return;
+          const local = {};
+          Object.keys(box).forEach((k) => { local[k.indexOf(myKey + "|") === 0 ? "YOU" + k.slice(myKey.length) : k] = box[k]; });
+          setGameBox(gameKeyOf(ref), boxToStats(local));
+        };
+        const applyMatch = (ref, stage, pub) => {
+          const a = canon(ref.a), b = canon(ref.b);
+          if (pub) {
+            if (a === pub.a) { ref.sa = pub.sa; ref.sb = pub.sb; } else { ref.sa = pub.sb; ref.sb = pub.sa; }
+            ref.played = true;
+            adoptBox(ref, pub.box);
+            return true;
+          }
+          /* humano ativo ainda não publicou: o jogo não existe para a
+             derivação (placeholder descartado) */
+          if (isActive(a) || isActive(b)) { ref.played = false; ref.sa = 0; ref.sb = 0; return false; }
+          const res = cupSeededSim(stage, a, b, byKey, false);
+          ref.sa = res.sa; ref.sb = res.sb; ref.played = true;
+          const stats = {};
+          Object.keys(res.stats).forEach((k) => {
+            const nk = k.indexOf(myKey + "|") === 0 ? "YOU" + k.slice(myKey.length) : k;
+            stats[nk] = Object.assign({}, res.stats[k], { abbr: nk.split("|")[0] });
+          });
+          setGameBox(gameKeyOf(ref), stats);
+          return true;
+        };
+        CAMP.groups.forEach((g, gi) => g.fixtures.forEach((f) =>
+          applyMatch(f, "group", published.group[gi + "|" + cupPairKey(canon(f.a), canon(f.b))])));
+        const involvesActive = (ref) => isActive(canon(ref.a)) || isActive(canon(ref.b));
+        const groupBarrier = CAMP.groups.every((g) => g.fixtures.every((f) => !involvesActive(f) || f.played));
+        CAMP.bracket = null; CAMP.champion = null; CAMP.waiting = null; CAMP.endReason = null;
+        let sfBarrier = false, finalBarrier = false;
+        if (groupBarrier) {
+          buildBracket();
+          CAMP.bracket.qf.forEach((mt) => applyMatch(mt, "qf", published.ko["qf|" + cupPairKey(canon(mt.a), canon(mt.b))]));
+          sfBarrier = CAMP.bracket.qf.every((mt) => !involvesActive(mt) || mt.played);
+          if (sfBarrier) {
+            buildSF(CAMP.bracket);
+            CAMP.bracket.sf.forEach((mt) => applyMatch(mt, "sf", published.ko["sf|" + cupPairKey(canon(mt.a), canon(mt.b))]));
+            finalBarrier = CAMP.bracket.sf.every((mt) => !involvesActive(mt) || mt.played);
+            if (finalBarrier) {
+              buildFinal(CAMP.bracket);
+              const f = CAMP.bracket.f;
+              applyMatch(f, "final", published.ko["f|" + cupPairKey(canon(f.a), canon(f.b))]);
+              if (f.played) CAMP.champion = f.sa > f.sb ? f.a : f.b;
+            }
+          }
+        }
+        /* meu recorde, meus jogos e a forma dos titulares, refeitos
+           dos fatos — nunca somados por cima do estado anterior */
+        const myGames = [];
+        let groupCount = 0;
+        CAMP.groups[CAMP.myGroup].fixtures.forEach((f) => {
+          if (f.played && (f.a === "YOU" || f.b === "YOU")) {
+            groupCount++;
+            myGames.push({ ref: f, kind: "group", label: "Fase de grupos · jogo " + groupCount + " de 4" });
+          }
+        });
+        const myKo = (arr, kind, label) => {
+          const mt = (arr || []).find((m) => m && (m.a === "YOU" || m.b === "YOU")) || null;
+          if (mt && mt.played) myGames.push({ ref: mt, kind: kind, label: label });
+          return mt;
+        };
+        const myQf = CAMP.bracket ? myKo(CAMP.bracket.qf, "qf", "Quartas de final") : null;
+        const mySf = CAMP.bracket ? myKo(CAMP.bracket.sf, "sf", "Semifinal") : null;
+        const myF = CAMP.bracket && CAMP.bracket.f ? myKo([CAMP.bracket.f], "final", "Final da NBA Cup") : null;
+        CAMP.groupRound = Math.min(4, groupCount);
+        CAMP.wins = 0; CAMP.losses = 0; CAMP.perfect = true; CAMP.userGames = [];
+        CAMP.myTeam.players.forEach((pl) => { pl.form = 0; });
+        myGames.forEach((g) => {
+          const ref = g.ref, oppAbbr = ref.a === "YOU" ? ref.b : ref.a;
+          const sf = ref.a === "YOU" ? ref.sa : ref.sb, sa = ref.a === "YOU" ? ref.sb : ref.sa;
+          const won = sf > sa;
+          if (won) CAMP.wins++; else { CAMP.losses++; CAMP.perfect = false; }
+          CAMP.userGames.push({ label: g.label, oppName: teamByAbbr(oppAbbr).name, oppAbbr: oppAbbr, sf: sf, sa: sa, win: won });
+          const box = CAMP.gameBoxes[gameKeyOf(ref)];
+          if (box) CAMP.myTeam.players.forEach((pl) => {
+            const st = box["YOU|" + pl.name];
+            if (!st) return;
+            const prod = st.pts + st.reb + st.ast, exp = pl.pts + pl.reb + pl.ast;
+            let delta = 0;
+            if (exp > 0) { if (prod >= exp * 1.2) delta = 1; else if (prod <= exp * 0.55) delta = -1; }
+            pl.form = Math.max(-3, Math.min(3, (pl.form || 0) + delta));
+          });
+        });
+        const pendingNames = (refs) => {
+          const names = [];
+          refs.forEach((ref) => [canon(ref.a), canon(ref.b)].forEach((k) => {
+            if (isActive(k) && k !== myKey && byKey[k]) {
+              const n = firstName(byKey[k].nome);
+              if (names.indexOf(n) < 0) names.push(n);
+            }
+          }));
+          return names;
+        };
+        const nameList = (names) => names.length ? names.join(", ") : "os outros jogadores da sala";
+        const wait = (phase, text, names) => { CAMP.stage = "wait"; CAMP.waiting = { phase: phase, names: names || [], text: text }; };
+        const myWon = (mt) => !!(mt && mt.played && ((mt.a === "YOU" && mt.sa > mt.sb) || (mt.b === "YOU" && mt.sb > mt.sa)));
+        if (CAMP.champion) {
+          CAMP.stage = "done"; CAMP.waiting = null;
+          CAMP.endReason = CAMP.champion === "YOU" ? "champion" : myF ? "final" : mySf ? "sf" : myQf ? "qf" : "group";
+        } else if (groupCount < 4 && isActive(myKey)) {
+          CAMP.stage = "group";
+        } else if (!groupBarrier) {
+          const refs = [];
+          CAMP.groups.forEach((g) => g.fixtures.forEach((f) => { if (involvesActive(f) && !f.played) refs.push(f); }));
+          const names = pendingNames(refs);
+          wait("group", "Aguardando " + nameList(names) + " terminar os jogos de grupo para montar o mata-mata.", names);
+        } else if (!myQf) {
+          CAMP.endReason = "group";
+          const names = pendingNames(CAMP.bracket.qf.filter((mt) => involvesActive(mt) && !mt.played));
+          wait("champion", "Você caiu na fase de grupos. Aguardando " + nameList(names) + " para sair o campeão da sala.", names);
+        } else if (!myQf.played) {
+          CAMP.stage = "qf";
+        } else if (!myWon(myQf)) {
+          CAMP.endReason = "qf";
+          const refs = (CAMP.bracket.sf && CAMP.bracket.sf.length ? CAMP.bracket.sf : CAMP.bracket.qf)
+            .filter((mt) => involvesActive(mt) && !mt.played);
+          const names = pendingNames(refs);
+          wait("champion", "Você caiu nas quartas de final. Aguardando " + nameList(names) + " para sair o campeão da sala.", names);
+        } else if (!sfBarrier) {
+          const names = pendingNames(CAMP.bracket.qf.filter((mt) => involvesActive(mt) && !mt.played));
+          wait("sf", "Aguardando " + nameList(names) + " jogar as quartas de final para montar a semifinal.", names);
+        } else if (mySf && !mySf.played) {
+          CAMP.stage = "sf";
+        } else if (mySf && !myWon(mySf)) {
+          CAMP.endReason = "sf";
+          const refs = (CAMP.bracket.f ? [CAMP.bracket.f] : CAMP.bracket.sf)
+            .filter((mt) => involvesActive(mt) && !mt.played);
+          const names = pendingNames(refs);
+          wait("champion", "Você caiu na semifinal. Aguardando " + nameList(names) + " para sair o campeão da sala.", names);
+        } else if (!finalBarrier) {
+          const names = pendingNames(CAMP.bracket.sf.filter((mt) => involvesActive(mt) && !mt.played));
+          wait("final", "Aguardando " + nameList(names) + " jogar a semifinal para montar a final.", names);
+        } else if (myF && !myF.played) {
+          CAMP.stage = "final";
+        } else {
+          const refs = CAMP.bracket.f && involvesActive(CAMP.bracket.f) && !CAMP.bracket.f.played ? [CAMP.bracket.f] : [];
+          const names = pendingNames(refs);
+          wait("champion", "Aguardando " + nameList(names) + " jogar a final para sair o campeão da sala.", names);
+        }
+        /* campeão é fato da sala: troféu/ranking uma única vez */
+        if (CAMP.stage === "done" && CAMP.champion === "YOU") { awardTrophy(); recordRankingResult("title"); }
+        else if (CAMP.stage === "done" && CAMP.endReason === "final") recordRankingResult("vice");
+        saveCampaign();
+        return true;
+      }
+      function mergeRoomResultsIntoCamp() { return cupRecomputeDerived(); }
+      function refreshCupView() {
+        if (!CAMP || !CAMP.onlineRoom) return;
+        if (!$("view-hub").classList.contains("hidden")) openHub();
+        else if (!$("view-end").classList.contains("hidden")) showEnd();
+      }
+      /* progresso publicado com seq monotônica: publicação velha não
+         sobrescreve a nova dentro da transação, erro é visível (toast
+         com código) e republica ao entrar na sala e a cada snapshot
+         enquanto houver pendência — a última publicação de quem foi
+         eliminado não se perde em silêncio */
+      let CUP_PUBLISH_RETRY = null;
       function publishRoomProgress() {
         if (!db || !CAMP || !CAMP.onlineRoom || !currentUser) return;
         const code = CAMP.onlineRoom;
         const fim = CAMP.stage === "done";
         const prog = {
           v: CAMP.wins, d: CAMP.losses,
-          etapa: fim ? (CAMP.endReason === "champion" ? "Campeão" : CAMP.endReason === "final" ? "Vice-campeão" : CAMP.endReason === "sf" ? "Caiu na semifinal" : CAMP.endReason === "qf" ? "Caiu nas quartas" : "Caiu nos grupos") : stageLabel(CAMP),
-          fim: fim, campeao: CAMP.champion === "YOU", vice: CAMP.endReason === "final"
+          etapa: fim ? (CAMP.endReason === "champion" ? "Campeão" : CAMP.endReason === "final" ? "Vice-campeão" : CAMP.endReason === "sf" ? "Caiu na semifinal" : CAMP.endReason === "qf" ? "Caiu nas quartas" : "Caiu nos grupos")
+            : CAMP.stage === "wait" ? "Aguardando a sala" : stageLabel(CAMP),
+          fim: fim, campeao: fim && CAMP.champion === "YOU", vice: fim && CAMP.endReason === "final"
         };
-        /* Sincronização de verdade: publico também o meu grupo, meu saldo,
-           a tabela completa do meu grupo e os placares REAIS dos meus
-           jogos (com as chaves estáveis da sala). É com isso que o
-           aparelho dos outros mostra os meus números certos — e o meu
-           mostra os deles. */
         const myKey = CAMP.onlineKey || "YOU";
         const myStandingRows = groupStandings(CAMP.groups[CAMP.myGroup]);
         const myRow = myStandingRows.find((r) => r.abbr === "YOU");
@@ -3561,11 +4160,6 @@
           if (f.played && (f.a === "YOU" || f.b === "YOU"))
             prog.resultados.push({ g: CAMP.myGroup, a: f.a === "YOU" ? myKey : f.a, b: f.b === "YOU" ? myKey : f.b, sa: f.sa, sb: f.sb, box: publishableBox(gameKeyOf(f)) });
         });
-        /* Meus jogos de mata-mata também vão pra sala, placar + box score
-           completo (pontos, rebotes, assistências e bolas de 3 de cada
-           jogador): é com eles que os outros aparelhos substituem a
-           simulação que fizeram de mim e recalculam os líderes do
-           torneio iguais aos meus. */
         prog.mataMata = [];
         if (CAMP.bracket) {
           const pubMatch = (st, mt) => {
@@ -3576,86 +4170,45 @@
           (CAMP.bracket.sf || []).forEach((mt) => pubMatch("sf", mt));
           if (CAMP.bracket.f) pubMatch("f", CAMP.bracket.f);
         }
+        const hash = JSON.stringify(prog);
+        if (hash === CAMP.onlinePubHash && CAMP.onlineSeq && (CAMP.onlineAckSeq || 0) >= CAMP.onlineSeq) return;
+        if (hash !== CAMP.onlinePubHash) {
+          CAMP.onlineSeq = (CAMP.onlineSeq || 0) + 1;
+          CAMP.onlinePubHash = hash;
+          saveCampaign();
+        }
+        prog.seq = CAMP.onlineSeq;
+        prog.atualizadoEm = Date.now();
+        const seq = prog.seq;
         db.runTransaction(async (tx) => {
-          const ref = roomDoc(code);
+          const ref = db.collection("salas").doc(code);
           const snap = await tx.get(ref);
           if (!snap.exists) return;
           const data = snap.data();
-          const membros = (data.membros || []).map((m) => m.email === currentUser.email ? Object.assign({}, m, { progresso: prog }) : m);
-          const patch = { membros: membros };
-          if (prog.fim && data.estado === "jogando") {
+          const me = (data.membros || []).find((m) => m.email === currentUser.email);
+          if (!me) return;
+          const curSeq = me.progresso && typeof me.progresso.seq === "number" ? me.progresso.seq : 0;
+          let membros = data.membros || [];
+          const patch = {};
+          if (seq > curSeq) {
+            membros = membros.map((m) => m.email === currentUser.email ? Object.assign({}, m, { progresso: prog }) : m);
+            patch.membros = membros;
+          }
+          if (data.estado === "jogando") {
             const ativos = membros.filter((m) => m.status === "aceito" && m.pronto);
             if (ativos.length && ativos.every((m) => m.progresso && m.progresso.fim)) patch.estado = "finalizada";
           }
-          tx.update(ref, patch);
-        }).catch(() => { /* progresso tenta de novo no proximo jogo */ });
-      }
-      /* Aplica no MEU torneio os placares REAIS que os outros jogadores já
-         publicaram: o jogo de outro humano que eu tinha simulado aqui
-         passa a valer o resultado de verdade, igual nos dois aparelhos.
-         Jogo MEU (contra quem for) nunca é sobrescrito — quem manda no
-         meu placar é o meu aparelho. */
-      /* Regenera o box score da MINHA simulação com semente de um
-         confronto — usado só na migração de campanhas retomadas de antes
-         dos boxes por jogo, pra subtrair a contribuição antiga antes de
-         somar a de verdade (a semente é a mesma da simulação original). */
-      function regenSeededBox(ref) {
-        if (!CAMP || !CAMP.onlineRoom || CAMP.onlineSeed == null) return null;
-        try {
-          const tA = teamByAbbr(ref.a), tB = teamByAbbr(ref.b);
-          return withSeededRandom("jogo|" + CAMP.onlineSeed + "|" + ref.a + "|" + ref.b, () => simGame(tA, tB, false)).stats;
-        } catch (e) { return null; }
-      }
-      /* Aplica o BOX SCORE REAL que o dono de um confronto publicou: a
-         contribuição daquele confronto nos meus líderes é SUBSTITUÍDA
-         (subtrai a que eu tinha, soma a dele) — nunca somada por cima.
-         Devolve true se algo mudou. */
-      function applySharedBox(ref, box, wasPlayed) {
-        if (!box) return false;
-        const key = gameKeyOf(ref);
-        if (!key) return false;
-        if (!CAMP.gameBoxes) CAMP.gameBoxes = {};
-        if (boxEquals(CAMP.gameBoxes[key], box)) return false;
-        if (!CAMP.gameBoxes[key] && wasPlayed) {
-          const regen = regenSeededBox(ref);
-          if (regen) addTourStats(regen, -1);
-        }
-        setGameBox(key, boxToStats(box));
-        return true;
-      }
-      function mergeRoomResultsIntoCamp() {
-        if (!CAMP || !CAMP.onlineRoom || CAMP.onlineRoom !== ROOM_CODE || !ROOM || !currentUser) return;
-        let changed = false;
-        (ROOM.membros || []).forEach((m) => {
-          if (!m.progresso || m.email === currentUser.email) return;
-          (m.progresso.resultados || []).forEach((r) => {
-            const g = CAMP.groups[r.g];
-            if (!g) return;
-            const a = r.a === CAMP.onlineKey ? "YOU" : r.a;
-            const b = r.b === CAMP.onlineKey ? "YOU" : r.b;
-            const f = g.fixtures.find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a));
-            if (!f || f.a === "YOU" || f.b === "YOU") return;
-            const sa = (f.a === a) ? r.sa : r.sb;
-            const sb = (f.a === a) ? r.sb : r.sa;
-            const wasPlayed = f.played;
-            if (!f.played || f.sa !== sa || f.sb !== sb) { f.sa = sa; f.sb = sb; f.played = true; changed = true; }
-            if (applySharedBox(f, r.box, wasPlayed)) changed = true;
-          });
-          (m.progresso.mataMata || []).forEach((r) => {
-            if (!CAMP.bracket) return;
-            const a = r.a === CAMP.onlineKey ? "YOU" : r.a;
-            const b = r.b === CAMP.onlineKey ? "YOU" : r.b;
-            const arr = r.st === "f" ? (CAMP.bracket.f ? [CAMP.bracket.f] : []) : (CAMP.bracket[r.st] || []);
-            const mt = arr.find((x) => x && ((x.a === a && x.b === b) || (x.a === b && x.b === a)));
-            if (!mt || mt.a === "YOU" || mt.b === "YOU") return;
-            const sa = (mt.a === a) ? r.sa : r.sb;
-            const sb = (mt.a === a) ? r.sb : r.sa;
-            const wasPlayed = mt.played;
-            if (!mt.played || mt.sa !== sa || mt.sb !== sb) { mt.sa = sa; mt.sb = sb; mt.played = true; changed = true; }
-            if (applySharedBox(mt, r.box, wasPlayed)) changed = true;
-          });
+          if (patch.membros || patch.estado) tx.update(ref, fsClean(patch));
+        }).then(() => {
+          if (CAMP && CAMP.onlineRoom === code && (CAMP.onlineAckSeq || 0) < seq) {
+            CAMP.onlineAckSeq = seq;
+            saveCampaign();
+          }
+        }).catch((e) => {
+          toastThrottled("cup-publish", "Não consegui publicar seu progresso na sala (" + ((e && e.code) || "erro") + ") — ele tenta de novo automaticamente ao abrir a sala.");
+          clearTimeout(CUP_PUBLISH_RETRY);
+          CUP_PUBLISH_RETRY = setTimeout(() => publishRoomProgress(), 12000);
         });
-        if (changed) saveCampaign();
       }
       /* ============ GRUPOS DA NBA CUP NA SALA ============
          Qualquer jogador escolhe a letra e vê a tabela daquele grupo.
@@ -3663,35 +4216,44 @@
          publica a cada jogo — por isso bate em todos os aparelhos. */
       let ROOM_GROUP_SEL = null;
       function roomGroupTableHTML(gi) {
-        const humans = roomReadyMembers().map((m, i) => ({ key: "H" + (i + 1), member: m }));
-        const byKey = {};
-        humans.forEach((h) => byKey[h.key] = h.member);
+        const byKey = cupHumansByKey();
+        const humans = Object.keys(byKey).map((k) => ({ key: k, member: byKey[k] }));
         const g = buildRoomDraw(roomSeed(), humans)[gi];
         if (!g) return { html: "", note: "" };
-        let rows = null, note = "";
-        const owner = humans.find((h) => h.member.progresso && h.member.progresso.grupo === gi && h.member.progresso.grupoTabela);
-        if (owner) {
-          rows = owner.member.progresso.grupoTabela.map((r) => ({ k: r.k, w: r.w, l: r.l, d: r.d }));
-          note = "Tabela do grupo de " + (owner.member.time || ("Time de " + firstName(owner.member.nome))) + ", atualizada a cada jogo dele.";
-        } else {
-          const results = {};
-          humans.forEach((h) => {
-            const p = h.member.progresso;
-            if (p && p.resultados) p.resultados.forEach((r) => { if (r.g === gi) results[r.a + "|" + r.b] = r; });
-          });
-          const map = {};
-          g.members.forEach((k) => map[k] = { k, w: 0, l: 0, d: 0, pf: 0 });
-          g.fixtures.forEach((f) => {
-            const r = results[f.a + "|" + f.b] || (results[f.b + "|" + f.a] ? { a: f.b, b: f.a, sa: results[f.b + "|" + f.a].sb, sb: results[f.b + "|" + f.a].sa } : null);
-            if (!r) return;
-            map[f.a].pf += r.sa; map[f.b].pf += r.sb;
-            map[f.a].d += r.sa - r.sb; map[f.b].d += r.sb - r.sa;
-            if (r.sa > r.sb) { map[f.a].w++; map[f.b].l++; } else { map[f.b].w++; map[f.a].l++; }
-          });
-          rows = Object.values(map).sort((x, y) => (y.w - x.w) || (y.d - x.d) || (y.pf - x.pf));
-          const hasHuman = g.members.some((k) => byKey[k]);
-          note = hasHuman ? "Os jogos aparecem aqui conforme os jogadores deste grupo forem jogando." : "Nenhum jogador da sala caiu neste grupo — os times da NBA decidem entre eles.";
-        }
+        /* tabela DERIVADA dos fatos: resultados publicados + jogos
+           IA×IA/CPU com seed — nunca a foto placeholder de um "dono"
+           do grupo. Jogo de humano ativo não publicado não conta. */
+        const activeKeys = humans.filter((h) => h.member.status === "aceito").map((h) => h.key);
+        const published = {};
+        humans.forEach((h) => {
+          const p = h.member.progresso;
+          if (p && p.resultados) p.resultados.forEach((r) => { if (r.g === gi) published[cupPairKey(r.a, r.b)] = r; });
+        });
+        const map = {};
+        g.members.forEach((k) => { map[k] = { k: k, w: 0, l: 0, d: 0, pf: 0 }; });
+        let pendingHuman = false;
+        g.fixtures.forEach((f) => {
+          const pub = published[cupPairKey(f.a, f.b)];
+          let sa, sb;
+          if (pub) {
+            if (f.a === pub.a) { sa = pub.sa; sb = pub.sb; } else { sa = pub.sb; sb = pub.sa; }
+          } else if (activeKeys.indexOf(f.a) >= 0 || activeKeys.indexOf(f.b) >= 0) {
+            pendingHuman = true;
+            return;
+          } else {
+            const res = cupSeededSim("group", f.a, f.b, byKey, false);
+            sa = res.sa; sb = res.sb;
+          }
+          map[f.a].pf += sa; map[f.b].pf += sb;
+          map[f.a].d += sa - sb; map[f.b].d += sb - sa;
+          if (sa > sb) { map[f.a].w++; map[f.b].l++; } else { map[f.b].w++; map[f.a].l++; }
+        });
+        const rows = Object.values(map).sort((x, y) => (y.w - x.w) || (y.d - x.d) || (y.pf - x.pf));
+        const hasHuman = g.members.some((k) => byKey[k]);
+        const note = pendingHuman
+          ? "Os jogos dos jogadores da sala entram aqui conforme forem publicados; os demais já estão simulados com a seed da sala, iguais para todo mundo."
+          : hasHuman ? "Tabela completa do grupo, igual em todos os aparelhos."
+          : "Nenhum jogador da sala caiu neste grupo — os times da NBA decidem entre eles.";
         const nameOf = (k) => byKey[k] ? (byKey[k].time || ("Time de " + firstName(byKey[k].nome))) : TEAMS[k].name;
         const logoOf = (k) => byKey[k] ? teamBadgeHTML("sm", byKey[k].logo) : logoHTML(k);
         const html = '<table class="stand"><thead><tr><th>#</th><th>Time</th><th class="num">V</th><th class="num">D</th><th class="num saldo">Saldo</th></tr></thead><tbody>' +
@@ -3699,7 +4261,7 @@
             const isMe = byKey[r.k] && currentUser && byKey[r.k].email === currentUser.email;
             return '<tr class="' + (isMe ? "me" : "") + (i === 0 ? " cut" : "") + '"><td>' + (i + 1) + "</td><td>" + logoOf(r.k) + (isMe ? "<b>" + esc(nameOf(r.k)) + "</b>" : esc(nameOf(r.k))) + '</td><td class="num">' + r.w + '</td><td class="num">' + r.l + '</td><td class="num saldo">' + (r.d > 0 ? "+" : "") + r.d + "</td></tr>";
           }).join("") + "</tbody></table>";
-        return { html, note };
+        return { html: html, note: note };
       }
       function renderRoomGroups() {
         const card = $("room-groups-card");
@@ -3755,9 +4317,13 @@
           return;
         }
         const saved = loadCampaign();
-        if (saved && saved.onlineRoom === ROOM_CODE) { CAMP = saved; openHub(); }
-        else if (CAMP) openHub();
-        else toast("Nenhum torneio em andamento neste aparelho.");
+        if (saved && saved.onlineRoom === ROOM_CODE) { CAMP = saved; cupRecomputeDerived(); publishRoomProgress(); openHub(); }
+        else if (CAMP && CAMP.onlineRoom === ROOM_CODE) { cupRecomputeDerived(); openHub(); }
+        else {
+          const me = myMember();
+          if (me && me.progresso && ((me.progresso.resultados || []).length || (me.progresso.mataMata || []).length || me.progresso.fim)) startOnlinePlay();
+          else toast("Nenhum torneio em andamento neste aparelho.");
+        }
       });
 
       /* ================= PLAYER DE MUSICA (a mesma playlist do Guinha Tips) ================= */
@@ -5963,7 +6529,7 @@
       }
       function crPhaseLabel() {
         if (!CAREER) return "Temporada regular";
-        if (CAREER.phase === "regular") return "Temporada regular · jogo " + Math.min(82, CAREER.gameIdx + 1) + " de 82 · " + gamesLeftText(Math.max(0, 82 - CAREER.gameIdx));
+        if (CAREER.phase === "regular") { const played = (CAREER.online && CAREER.playedCount != null) ? CAREER.playedCount : CAREER.gameIdx; return "Temporada regular · jogo " + Math.min(82, played + 1) + " de 82 · " + gamesLeftText(Math.max(0, 82 - played)); }
         if (CAREER.phase === "playin") return "Play-in";
         if (CAREER.phase === "playoffs") return { R1: "Quartas de conferência", CSF: "Semifinais de conferência", CF: "Finais de conferência", F: "Finais da NBA" }[CAREER.poRound] || "Playoffs";
         return "Temporada encerrada";
@@ -6024,7 +6590,8 @@
         const p = winProb(CAREER.myTeam, opp, "regular");
         const venue = fx.home ? "Arena do seu time · Sua casa" : (ARENAS[fx.opp] ? ARENAS[fx.opp].arena + " · " + ARENAS[fx.opp].city : opp.city);
         const star = opp.players.slice().sort((a, b) => b.rating - a.rating)[0];
-        let html = '<div class="card matchup"><span class="tag">Próximo jogo · ' + (CAREER.gameIdx + 1) + " de 82 · " + gamesLeftText(Math.max(0, 82 - CAREER.gameIdx)) + " · " + (fx.home ? "em casa" : "fora de casa") + '</span>' +
+        const playedN = (CAREER.online && CAREER.playedCount != null) ? CAREER.playedCount : CAREER.gameIdx;
+        let html = '<div class="card matchup"><span class="tag">Próximo jogo · ' + (playedN + 1) + " de 82 · " + gamesLeftText(Math.max(0, 82 - playedN)) + " · " + (fx.home ? "em casa" : "fora de casa") + '</span>' +
           '<div class="vs-row"><div class="vs-side"><div class="vs-logo">' + teamBadgeHTML("lg") + '</div><div class="tname">' + esc(CAREER.myTeam.name) + '</div><div class="faint">★ ' + esc(CAREER.myTeam.players.slice().sort((a, b) => b.rating - a.rating)[0].name) + " · Média " + crF1(teamStrength(CAREER.myTeam)) + "</div></div>" +
           '<div class="vs">×</div>' +
           '<div class="vs-side"><div class="vs-logo">' + logoHTML(fx.opp, true) + '</div><div class="tname">' + esc(opp.name) + '</div><div class="faint">★ ' + esc(star.name) + " · Média " + crF1(teamStrength(opp)) + "</div></div></div>" +
@@ -6322,6 +6889,12 @@
       let CRC_PUBLISH_TIMER = null;
       let CRC_PUBLISHING = false;
       let CRC_PUBLISH_PENDING = false;
+      let CRC_RETRY_TIMER = null;
+      let CRC_FLUSHING = false;
+      let CRC_FLUSH_PENDING = false;
+      let CRC_FLUSH_PROMISE = null; // resolve quando o flush em andamento (e o rerun pendente) termina
+      let CRC_RANKING_INFLIGHT = false;
+      const CRC_RANKING_DONE = {};
       let CRC_ARM_START = false;    // confirmação para substituir carreira solo
       let CRC_CELEB_TOKEN = 0;      // invalida reserva de famoso em andamento
       let CRC_CELEB_INFLIGHT = null;
@@ -6415,26 +6988,205 @@
         const t = TEAMS[key], co = COACHES[key];
         return { abbr: key, name: t.name, city: t.city, isUser: false, players: t.players, avgTop5: t.avgTop5, coachRating: co ? co.rating : null, coachName: co ? co.nome : null, conf: CR_CONFS.East.includes(key) ? "East" : "West" };
       }
-      /* box score compacto publicado na sala: linhas na ordem da rotação
-         [pts, reb, ast, bolas de 3, roubos, tocos] de cada jogador */
+      /* box score compacto publicado na sala como STRING base36 de
+         largura fixa: 2 caracteres por estatística, na ordem da
+         rotação, [pts, reb, ast, bolas de 3, roubos, tocos] por
+         jogador. Antes era array de arrays ([[pts,...],...]) e o
+         Firestore recusava TODA publicação de resultado ("Nested
+         arrays are not supported") — a tabela da sala congelava. */
+      const CRC_BOX_STATS = ["pts", "reb", "ast", "tpm", "stl", "blk"];
       function crcBoxEncode(aug, team) {
         return rotationOf(team).map((pl) => {
           const s2 = aug[team.abbr + "|" + pl.name] || {};
-          return [s2.pts || 0, s2.reb || 0, s2.ast || 0, s2.tpm || 0, s2.stl || 0, s2.blk || 0];
-        });
+          return CRC_BOX_STATS.map((k) => {
+            const v = Math.max(0, Math.min(1295, Math.round(s2[k] || 0)));
+            return v.toString(36).padStart(2, "0");
+          }).join("");
+        }).join("");
+      }
+      /* tolerante aos três formatos: string nova, array achatado de
+         números e array-de-arrays legado */
+      function crcBoxRows(rows, count) {
+        const out = [];
+        for (let i = 0; i < count; i++) {
+          if (typeof rows === "string") {
+            const row = [];
+            for (let j = 0; j < 6; j++) {
+              const part = rows.substr(i * 12 + j * 2, 2);
+              const v = part ? parseInt(part, 36) : 0;
+              row.push(isNaN(v) ? 0 : v);
+            }
+            out.push(row);
+          } else if (Array.isArray(rows) && Array.isArray(rows[i])) {
+            out.push([0, 1, 2, 3, 4, 5].map((j) => rows[i][j] || 0));
+          } else if (Array.isArray(rows)) {
+            out.push([0, 1, 2, 3, 4, 5].map((j) => rows[i * 6 + j] || 0));
+          } else out.push([0, 0, 0, 0, 0, 0]);
+        }
+        return out;
       }
       function crcBoxDecode(entry, teamA, teamB, keyOf) {
         const out = {};
         const margin = Math.abs(entry.sa - entry.sb);
         [[teamA, entry.ba], [teamB, entry.bb]].forEach(([team, rows]) => {
           const starters = new Set(team.players.slice().sort((x, y) => (y.min || 0) - (x.min || 0)).slice(0, 5).map((p) => p.name));
+          const decoded = crcBoxRows(rows, rotationOf(team).length);
           rotationOf(team).forEach((pl, idx) => {
-            const v = (rows && rows[idx]) || [0, 0, 0, 0, 0, 0];
+            const v = decoded[idx] || [0, 0, 0, 0, 0, 0];
             const abbr = keyOf(team.abbr);
             out[abbr + "|" + pl.name] = { name: pl.name, abbr: abbr, teamName: team.name, pts: v[0], reb: v[1], ast: v[2], tpm: v[3], stl: v[4], blk: v[5], bench: idx >= 5, starter: starters.has(pl.name), basePts: pl.pts || 0, baseGames: pl.games || 0, close: margin <= 5 };
           });
         });
         return out;
+      }
+      /* entrada antiga (ba/bb em array) convertida para o formato novo
+         antes de regravar o mapa inteiro — senão o Firestore recusa a
+         transação por causa do resíduo legado */
+      function crcCleanEntry(entry) {
+        if (!entry || typeof entry !== "object") return entry;
+        const out = Object.assign({}, entry);
+        ["ba", "bb"].forEach((k) => {
+          if (Array.isArray(out[k])) {
+            const rows = crcBoxRows(out[k], Array.isArray(out[k][0]) ? out[k].length : Math.ceil(out[k].length / 6));
+            out[k] = rows.map((row) => row.map((v) => Math.max(0, Math.min(1295, Math.round(v || 0))).toString(36).padStart(2, "0")).join("")).join("");
+          }
+        });
+        return fsClean(out);
+      }
+      function crcCleanResultMap(map) {
+        const out = {};
+        Object.keys(map || {}).forEach((id) => { out[id] = crcCleanEntry(map[id]); });
+        return out;
+      }
+      /* fila de resultados pendentes: resultado jogado e não publicado
+         NÃO se perde. Fica no localStorage (chave usuário+sala) antes
+         de publicar, sai ao confirmar e republica ao abrir a sala, a
+         cada atualização do documento e ao retomar a temporada.
+         Primeiro-a-publicar continua vencendo. */
+      const crcPendingKey = (code) => "nbacareer_pend_" + (currentUser ? currentUser.uid : "anon") + "_" + code;
+      function crcPendingLoad(code) {
+        try {
+          const raw = JSON.parse(localStorage.getItem(crcPendingKey(code)) || "null");
+          if (raw && typeof raw === "object") return { resultados: raw.resultados || {}, resultadosPO: raw.resultadosPO || {} };
+        } catch (e) {}
+        return { resultados: {}, resultadosPO: {} };
+      }
+      function crcPendingSave(code, q) {
+        try {
+          if (!Object.keys(q.resultados).length && !Object.keys(q.resultadosPO).length) localStorage.removeItem(crcPendingKey(code));
+          else localStorage.setItem(crcPendingKey(code), JSON.stringify(q));
+        } catch (e) {}
+      }
+      function crcPendingAdd(code, field, id, entry) {
+        const q = crcPendingLoad(code);
+        if (!q[field][id]) q[field][id] = crcCleanEntry(entry); /* o primeiro jogado vence */
+        crcPendingSave(code, q);
+        return q;
+      }
+      function crcPendingRemove(code, field, ids) {
+        const q = crcPendingLoad(code);
+        ids.forEach((id) => { delete q[field][id]; });
+        crcPendingSave(code, q);
+      }
+      /* pendentes entram na cópia local da sala para a liga
+         materializada já contar meus jogos ainda não publicados */
+      function crcApplyPendingLocal() {
+        if (!ROOM || ROOM_KIND !== "career" || !ROOM_CODE || !currentUser) return;
+        const q = crcPendingLoad(ROOM_CODE);
+        ["resultados", "resultadosPO"].forEach((field) => {
+          Object.keys(q[field]).forEach((id) => {
+            if (!ROOM[field]) ROOM[field] = {};
+            if (!ROOM[field][id]) ROOM[field][id] = q[field][id];
+          });
+        });
+      }
+      async function crcFlushPending() {
+        if (!db || !currentUser || !ROOM || ROOM_KIND !== "career" || !ROOM_CODE) return;
+        /* quem delega a publicação para cá (crcPublishResult,
+           crcSimMyRegular) aguarda de verdade: se já há um flush em
+           andamento, o await só resolve depois dele e do rerun que
+           publica o que entrou na fila durante a espera */
+        if (CRC_FLUSHING) { CRC_FLUSH_PENDING = true; return CRC_FLUSH_PROMISE; }
+        const code = ROOM_CODE;
+        const q = crcPendingLoad(code);
+        const ids = Object.keys(q.resultados).concat(Object.keys(q.resultadosPO));
+        if (!ids.length) return;
+        /* sem atalho pelo ROOM local: ele carrega meus resultados
+           otimistas ainda não publicados. Quem decide é a transação
+           (primeiro-a-publicar vence); sucesso limpa a fila mesmo se
+           o adversário já tinha publicado o mesmo confronto */
+        /* progresso vai NA MESMA transação dos resultados: resultado
+           e progresso em transações separadas colidiam com as
+           publicações do outro aparelho, abortavam e a tabela só
+           atualizava segundos depois, no retry. Calculado de
+           CRC_LAST (que já conta os pendentes otimistas) quando
+           disponível — meu progresso e o dos membros CPU, como
+           crcPublishNow faz; sem CRC_LAST, publica só os resultados
+           e o progresso segue pelo crcPublishNow */
+        const updates = {};
+        let done = false;
+        if (crcActive() && ROOM_CODE === CAREER.online.code && CRC_LAST && CRC_LAST.room === ROOM) {
+          done = CAREER.phase === "done";
+          CRC_LAST.humans.forEach((m) => {
+            if (m.email !== currentUser.email && !m.cpu) return;
+            updates[m.email] = crcProgressoFor(ROOM, CRC_LAST, m);
+          });
+        }
+        let resolveFlush;
+        CRC_FLUSH_PROMISE = new Promise((resolve) => { resolveFlush = resolve; });
+        CRC_FLUSHING = true;
+        try {
+          await db.runTransaction(async (tx) => {
+            const ref = roomDoc(code, "career");
+            const snap = await tx.get(ref);
+            if (!snap.exists) return;
+            const data = snap.data();
+            const patch = {};
+            ["resultados", "resultadosPO"].forEach((field) => {
+              const map = crcCleanResultMap(data[field] || {});
+              let changed = false;
+              Object.keys(q[field]).forEach((id) => { if (!map[id]) { map[id] = crcCleanEntry(q[field][id]); changed = true; } });
+              if (changed) patch[field] = map;
+            });
+            /* membros só entram no patch se o progresso calculado
+               difere do documento FRESCO (comparação dentro da
+               transação, que pode repetir o callback em contenção) */
+            let membrosChanged = false;
+            const membros = (data.membros || []).map((m) => {
+              const prog = updates[m.email];
+              if (prog && JSON.stringify(m.progresso || null) !== JSON.stringify(prog)) {
+                membrosChanged = true;
+                return Object.assign({}, m, { progresso: prog });
+              }
+              return m;
+            });
+            if (membrosChanged) patch.membros = membros;
+            /* finalização também nesta transação: estou done e todos
+               os humanos ativos estão fim no documento fresco (com o
+               meu progresso recém-aplicado acima) */
+            if (done && data.estado === "jogando") {
+              const ativos = membros.filter((m) => m.chave && m.status === "aceito" && !m.cpu);
+              if (ativos.every((m) => m.progresso && m.progresso.fim)) {
+                const sorted = crcChampionSort(membros);
+                patch.estado = "finalizada";
+                patch.campeaoSala = sorted.length ? sorted[0].email : null;
+                patch.podio = sorted.map((m) => m.email);
+              }
+            }
+            if (Object.keys(patch).length) tx.update(ref, fsClean(patch));
+          });
+          crcPendingRemove(code, "resultados", Object.keys(q.resultados));
+          crcPendingRemove(code, "resultadosPO", Object.keys(q.resultadosPO));
+        } catch (e) {
+          toastThrottled("crc-flush", "Não consegui publicar resultados pendentes na sala (" + ((e && e.code) || "erro") + ") — eles ficam guardados neste aparelho e tentam de novo ao abrir a sala.");
+          clearTimeout(CRC_RETRY_TIMER);
+          CRC_RETRY_TIMER = setTimeout(() => { crcFlushPending(); crcSchedulePublish(); }, 2000);
+        }
+        CRC_FLUSHING = false;
+        if (CRC_FLUSH_PENDING) {
+          CRC_FLUSH_PENDING = false;
+          crcFlushPending().then(resolveFlush, resolveFlush);
+        } else resolveFlush();
       }
       /* simulação com a seed única da sala: mesmo confronto = mesmo
          placar e mesmo box em qualquer aparelho, quem quer que simule */
@@ -6538,7 +7290,14 @@
           oppKey: x.f.a === myChave ? x.f.b : x.f.a,
           home: x.f.casa === myChave, fixtureId: x.id, rodada: x.f.r
         }));
-        const gameIdx = counted[myChave] || 0;
+        /* próximo jogo meu = primeiro fixture ainda não publicado.
+           counted pode ser maior que esse índice quando um adversário
+           adiantado já publicou um confronto futuro contra mim — usar
+           counted como índice pulava jogos meus e travava a temporada
+           no confronto já publicado */
+        const firstUnplayed = schedule.findIndex((fx) => !results[fx.fixtureId]);
+        const gameIdx = firstUnplayed >= 0 ? firstUnplayed : 82;
+        const playedCount = counted[myChave] || 0;
 
         const onlineTeams = {};
         humans.forEach((m) => {
@@ -6554,7 +7313,7 @@
         const prev = (CAREER && CAREER.online && CAREER.online.code === ROOM_CODE) ? CAREER : null;
         const career = {
           myTeam: myTeam, conf: me.conf === "West" ? "West" : "East", records: records, stats: stats,
-          schedule: schedule, gameIdx: gameIdx, aiGames: 0,
+          schedule: schedule, gameIdx: gameIdx, playedCount: playedCount, aiGames: 0,
           phase: "regular", playin: null, series: [], poRound: null,
           champion: null, finalsMVP: null, awards: null,
           lastResult: prev ? prev.lastResult : null,
@@ -6598,7 +7357,7 @@
           career.lastResult = {
             opp: keyOf(lg.oppKey), oppName: oppTeam.name, home: fixtures[parseInt(lg.fixtureId.slice(1), 10)].casa === myChave,
             sf: lg.sf, sa: lg.sa, won: lg.won, formChanges: [], stats: aug,
-            gameNo: gameIdx, fixtureId: lg.fixtureId,
+            gameNo: playedCount, fixtureId: lg.fixtureId,
             note: crcIsHumanKey(lg.oppKey) ? "Confronto da sala · " + (humanByChave[lg.oppKey] ? humanByChave[lg.oppKey].nome : "") : null
           };
         }
@@ -6768,8 +7527,14 @@
           h2h: state.h2h[m.chave] || {},
           totais: totais
         };
-        if (CAREER.phase === "done" && CAREER.awards) {
-          prog.premios = CAREER.awards.filter((a) => a.winner).map((a) => a.title + ": " + a.winner.name);
+        /* prêmios só no MEU progresso: os meus não vazam para o
+           progresso de membro CPU que eu publico; nos outros, preservo
+           o que já existe no documento */
+        if (currentUser && m.email === currentUser.email) {
+          if (CAREER.phase === "done" && CAREER.awards)
+            prog.premios = CAREER.awards.filter((a) => a.winner).map((a) => a.title + ": " + a.winner.name);
+        } else if (m.progresso && m.progresso.premios) {
+          prog.premios = m.progresso.premios;
         }
         return prog;
       }
@@ -6791,10 +7556,33 @@
         });
       }
       function crcSchedulePublish() {
-        if (!crcActive() || !ROOM || ROOM_KIND !== "career" || ROOM_CODE !== CAREER.online.code) return;
+        if (!crcActive() || !currentUser || !ROOM || ROOM_KIND !== "career" || ROOM_CODE !== CAREER.online.code) return;
         if (!CRC_LAST || CRC_LAST.room !== ROOM) return;
+        /* só agenda se houver algo publicável: snapshot que não muda
+           nada meu não agenda publicação (era a tempestade de
+           contenção — cada snapshot dos dois aparelhos disparava uma
+           transação, elas colidiam e o progresso do outro abortava) */
+        const room = ROOM, state = CRC_LAST;
+        let publishable = CAREER.phase === "done" && room.estado !== "finalizada";
+        if (!publishable) {
+          const q = crcPendingLoad(ROOM_CODE);
+          publishable = !!(Object.keys(q.resultados).length || Object.keys(q.resultadosPO).length);
+        }
+        if (!publishable) {
+          publishable = Object.keys(state.dueCpuEntries).some((id) =>
+            !(id.indexOf("f") === 0 ? (room.resultados || {})[id] : (room.resultadosPO || {})[id]));
+        }
+        if (!publishable) {
+          publishable = state.humans.some((m) => {
+            if (m.email !== currentUser.email && !m.cpu) return false;
+            return JSON.stringify(m.progresso || null) !== JSON.stringify(crcProgressoFor(room, state, m));
+          });
+        }
+        if (!publishable) { clearTimeout(CRC_PUBLISH_TIMER); return; }
         clearTimeout(CRC_PUBLISH_TIMER);
-        CRC_PUBLISH_TIMER = setTimeout(() => { crcPublishNow(); }, CAREER.phase === "done" ? 60 : 500);
+        /* pendentes primeiro, progresso depois — em sequência, para
+           as duas transações não colidirem entre si neste aparelho */
+        CRC_PUBLISH_TIMER = setTimeout(() => { crcFlushPending().then(() => crcPublishNow()); }, CAREER.phase === "done" ? 60 : 500);
       }
       async function crcPublishNow() {
         if (!db || !crcActive() || !ROOM || ROOM_CODE !== CAREER.online.code || !CRC_LAST) return;
@@ -6819,6 +7607,7 @@
         });
         const done = CAREER.phase === "done";
         if (!changed && !(done && room.estado !== "finalizada")) return;
+        const code = ROOM_CODE;
         CRC_PUBLISHING = true;
         try {
           await db.runTransaction(async (tx) => {
@@ -6826,25 +7615,56 @@
             const snap = await tx.get(ref);
             if (!snap.exists) return;
             const data = snap.data();
-            const membros = (data.membros || []).map((m) => updates[m.email] ? Object.assign({}, m, { progresso: updates[m.email] }) : m);
-            const patch = { membros: membros };
-            const res = Object.assign({}, data.resultados || {});
-            const resPO = Object.assign({}, data.resultadosPO || {});
-            let resChanged = false;
+            /* compara com o documento FRESCO: só entra no patch o que
+               realmente mudou (meu progresso/CPU diferente do gravado,
+               resultados dueCpu novos, finalização). Se nada mudou,
+               não há tx.update — sem bump de versão, sem snapshot novo
+               nos outros aparelhos, sem tempestade de contenção */
+            const patch = {};
+            let membrosChanged = false;
+            const membros = (data.membros || []).map((m) => {
+              const prog = updates[m.email];
+              if (prog && JSON.stringify(m.progresso || null) !== JSON.stringify(prog)) {
+                membrosChanged = true;
+                return Object.assign({}, m, { progresso: prog });
+              }
+              return m;
+            });
+            if (membrosChanged) patch.membros = membros;
+            const res = crcCleanResultMap(data.resultados || {});
+            const resPO = crcCleanResultMap(data.resultadosPO || {});
+            let resChanged = false, resPOChanged = false;
             Object.keys(dueCpu).forEach((id) => {
               if (id.indexOf("f") === 0) { if (!res[id]) { res[id] = dueCpu[id]; resChanged = true; } }
-              else if (!resPO[id]) { resPO[id] = dueCpu[id]; resChanged = true; }
+              else if (!resPO[id]) { resPO[id] = dueCpu[id]; resPOChanged = true; }
             });
-            if (resChanged) { patch.resultados = res; patch.resultadosPO = resPO; }
+            if (resChanged) patch.resultados = res;
+            if (resPOChanged) patch.resultadosPO = resPO;
+            /* só finaliza quando TODOS os humanos ativos terminaram —
+               eu ter terminado não encerra a sala dos outros (CPU e
+               quem saiu não bloqueiam) */
+            /* finalização não depende de o meu progresso ter mudado:
+               estou done e todos os humanos ativos estão fim no
+               documento fresco -> finaliza, mesmo com o meu progresso
+               já gravado igual */
             if (done && data.estado === "jogando") {
-              const sorted = crcChampionSort(membros);
-              patch.estado = "finalizada";
-              patch.campeaoSala = sorted.length ? sorted[0].email : null;
-              patch.podio = sorted.map((m) => m.email);
+              const ativos = membros.filter((m) => m.chave && m.status === "aceito" && !m.cpu);
+              if (ativos.every((m) => m.progresso && m.progresso.fim)) {
+                const sorted = crcChampionSort(membros);
+                patch.estado = "finalizada";
+                patch.campeaoSala = sorted.length ? sorted[0].email : null;
+                patch.podio = sorted.map((m) => m.email);
+              }
             }
-            tx.update(ref, patch);
+            if (Object.keys(patch).length) tx.update(ref, fsClean(patch));
           });
-        } catch (e) { /* tenta de novo no próximo jogo/atualização */ }
+        } catch (e) {
+          /* falha nunca silenciosa: toast com o código (com throttle)
+             e retry agendado — progresso e resultados não congelam */
+          toastThrottled("crc-publish", "Não consegui publicar na sala (" + ((e && e.code) || "erro") + ") — confira sua internet. Tenta de novo automaticamente.");
+          clearTimeout(CRC_RETRY_TIMER);
+          CRC_RETRY_TIMER = setTimeout(() => { crcFlushPending(); crcSchedulePublish(); }, 2000);
+        }
         CRC_PUBLISHING = false;
         if (CRC_PUBLISH_PENDING) { CRC_PUBLISH_PENDING = false; crcSchedulePublish(); }
       }
@@ -6853,57 +7673,74 @@
       async function crcPublishResult(id, entry) {
         const isPO = id.indexOf("f") !== 0;
         const field = isPO ? "resultadosPO" : "resultados";
+        const code = CAREER.online.code;
+        entry = crcCleanEntry(entry);
+        /* guarda na fila de pendentes ANTES de publicar: se a rede
+           cair, o resultado não se perde e republica sozinho */
+        crcPendingAdd(code, field, id, entry);
         /* otimista local: a sala já mostra o resultado neste aparelho */
-        if (ROOM && ROOM_CODE === CAREER.online.code) {
+        if (ROOM && ROOM_CODE === code) {
           if (!ROOM[field]) ROOM[field] = {};
           if (!ROOM[field][id]) ROOM[field][id] = entry;
           crcMaterialize(ROOM);
         }
-        try {
-          await db.runTransaction(async (tx) => {
-            const ref = roomDoc(CAREER.online.code, "career");
-            const snap = await tx.get(ref);
-            if (!snap.exists) return;
-            const data = snap.data();
-            const map = Object.assign({}, data[field] || {});
-            if (map[id]) return;
-            map[id] = entry;
-            const patch = {}; patch[field] = map;
-            tx.update(ref, patch);
-          });
-        } catch (e) { toast("Não consegui publicar o resultado na sala — confira sua internet. Ele tenta de novo ao abrir a sala."); }
-        crcSchedulePublish();
+        /* publica delegando para o crcFlushPending: UMA transação só
+           com o resultado + meu progresso/CPU + finalização. Sem
+           transação própria aqui e sem agendar o progresso para
+           500ms depois em outra transação (colidia com as
+           publicações do outro aparelho, abortava e o progresso
+           ficava null). Primeiro-a-publicar vence, toast com código
+           em falha, fila intacta em falha e retry são do flush. */
+        await crcFlushPending();
       }
       /* campeão da sala soma o título no ranking compartilhado, uma vez só */
       async function crcMaybeRanking(room) {
         if (!db || !currentUser || !room || room.estado !== "finalizada") return;
-        if (room.campeaoSala !== currentUser.email || room.rankingRegistrado) return;
-        let claimed = false;
-        try {
-          await db.runTransaction(async (tx) => {
-            const ref = roomDoc(ROOM_CODE, "career");
-            const snap = await tx.get(ref);
-            if (!snap.exists) return;
-            const data = snap.data();
-            if (data.campeaoSala !== currentUser.email || data.rankingRegistrado) return;
-            tx.update(ref, { rankingRegistrado: currentUser.email });
-            claimed = true;
-          });
-        } catch (e) { return; }
-        if (!claimed) return;
+        if (room.campeaoSala !== currentUser.email) return;
+        const code = ROOM_CODE;
+        if (!code || CRC_RANKING_DONE[code] || CRC_RANKING_INFLIGHT) return;
+        CRC_RANKING_INFLIGHT = true;
+        /* idempotência de verdade: o mapa salasRegistradas no
+           documento do ranking é checado DENTRO da transação do
+           ranking; rankingRegistrado na sala só é gravado DEPOIS do
+           sucesso. Se a gravação do ranking falhar, nada fica marcado
+           e o título tenta de novo ao abrir a sala — entra uma única
+           vez, nunca se perde e nunca duplica. */
+        let added = false;
         try {
           const ref = db.collection("ranking").doc(currentUser.email);
           await db.runTransaction(async (tx) => {
             const snap = await tx.get(ref);
             const d = snap.exists ? snap.data() : { titulos: 0, vices: 0 };
-            tx.set(ref, {
+            const salas = Object.assign({}, d.salasRegistradas || {});
+            if (salas["carreira-" + code]) return;
+            salas["carreira-" + code] = "titulo";
+            tx.set(ref, fsClean(Object.assign({}, d, {
               nome: coachName(), email: currentUser.email, time: teamName(),
               titulos: (d.titulos || 0) + 1, vices: d.vices || 0,
+              salasRegistradas: salas,
               atualizadoEm: new Date().toISOString()
-            });
+            })));
+            added = true;
           });
-          toast("🏆 Você é o campeão da sala! O título entrou no ranking da galera.");
-        } catch (e) { /* ranking tenta de novo ao abrir a sala */ }
+        } catch (e) {
+          CRC_RANKING_INFLIGHT = false;
+          toastThrottled("crc-ranking", "Não consegui registrar o título no ranking (" + ((e && e.code) || "erro") + ") — tenta de novo ao abrir a sala.");
+          return;
+        }
+        CRC_RANKING_DONE[code] = true;
+        CRC_RANKING_INFLIGHT = false;
+        if (added) toast("🏆 Você é o campeão da sala! O título entrou no ranking da galera.");
+        try {
+          await db.runTransaction(async (tx) => {
+            const ref = roomDoc(code, "career");
+            const snap = await tx.get(ref);
+            if (!snap.exists) return;
+            const data = snap.data();
+            if (data.campeaoSala === currentUser.email && !data.rankingRegistrado)
+              tx.update(ref, fsClean({ rankingRegistrado: currentUser.email }));
+          });
+        } catch (e) { /* o mapa do ranking já garante a idempotência */ }
       }
 
       /* ---------- cartões da sala (só dados do documento) ---------- */
@@ -7041,7 +7878,7 @@
           const fx = CAREER.schedule[CAREER.gameIdx];
           if (!fx) return null;
           return { kind: "regular", id: fx.fixtureId, oppKey: fx.oppKey, home: fx.home, stage: "regular",
-            label: "Temporada regular · Rodada " + fx.rodada + " · jogo " + (CAREER.gameIdx + 1) + " de 82 · " + (fx.home ? "em casa" : "fora de casa") };
+            label: "Temporada regular · Rodada " + fx.rodada + " · jogo " + Math.min(82, (CAREER.playedCount || 0) + 1) + " de 82 · " + (fx.home ? "em casa" : "fora de casa") };
         }
         if (CAREER.phase === "playin") {
           for (const conf of ["East", "West"]) {
@@ -7096,7 +7933,17 @@
           const bKey = userIsA ? game.oppKey : CRC_LAST.myChave;
           const homeKey = game.home ? CRC_LAST.myChave : game.oppKey;
           const seeded = crcSeededEntry(room, game.id, aKey, bKey, homeKey, game.stage, true);
-          if (watch) { crcStartLive(game, seeded.res, oppTeam, () => crcPublishResult(game.id, seeded.entry)); return; }
+          if (watch) {
+            const res = userIsA ? seeded.res : {
+              sa: seeded.res.sb, sb: seeded.res.sa, stats: seeded.res.stats,
+              events: seeded.res.events.map((ev) => Object.assign({}, ev, {
+                sa: ev.sb, sb: ev.sa, side: ev.side === "A" ? "B" : ev.side === "B" ? "A" : ev.side,
+                boxA: ev.boxB, boxB: ev.boxA
+              }))
+            };
+            crcStartLive(game, res, oppTeam, () => crcPublishResult(game.id, seeded.entry));
+            return;
+          }
           await crcPublishResult(game.id, seeded.entry);
           crcReleaseCelebs();
           crRender();
@@ -7136,22 +7983,21 @@
             const res = simGame(CAREER.myTeam, oppTeam, false, game.home ? "A" : "B", "regular");
             entry = crcOrientEntry(crcEntryFromSim(res, CAREER.myTeam, oppTeam), crcFixtureUserIsA(game));
           }
-          entries[game.id] = entry;
+          entries[game.id] = crcCleanEntry(entry);
           if (!ROOM.resultados) ROOM.resultados = {};
-          ROOM.resultados[game.id] = entry;
+          if (!ROOM.resultados[game.id]) ROOM.resultados[game.id] = entries[game.id];
           crcMaterialize(ROOM);
         }
-        try {
-          await db.runTransaction(async (tx) => {
-            const ref = roomDoc(CAREER.online.code, "career");
-            const snap = await tx.get(ref);
-            if (!snap.exists) return;
-            const map = Object.assign({}, snap.data().resultados || {});
-            Object.keys(entries).forEach((id) => { if (!map[id]) map[id] = entries[id]; });
-            tx.update(ref, { resultados: map });
-          });
-        } catch (e) { toast("Não consegui publicar os resultados na sala — confira sua internet."); }
-        crcSchedulePublish();
+        /* lote inteiro na fila de pendentes antes de publicar */
+        Object.keys(entries).forEach((id) => crcPendingAdd(CAREER.online.code, "resultados", id, entries[id]));
+        /* publica delegando para o crcFlushPending: UMA transação só
+           com os resultados + meu progresso/CPU + finalização. Sem
+           transação própria aqui e sem agendar o progresso para
+           500ms depois em outra transação (colidia com as
+           publicações do outro aparelho, abortava e o progresso
+           ficava null). Primeiro-a-publicar vence, toast com código
+           em falha, fila intacta em falha e retry são do flush. */
+        await crcFlushPending();
         crRender();
       }
       /* narração ao vivo (jogo meu ou exibição do confronto da sala) */
@@ -7210,8 +8056,10 @@
           return;
         }
         CRC_ARM_START = false;
+        crcApplyPendingLocal();
         if (!crcMaterialize(ROOM)) { toast("Não foi possível montar a liga da sala. Tente de novo."); return; }
         crSave();
+        crcFlushPending();
         crcSchedulePublish();
         showView("career");
         crRender();
@@ -7222,15 +8070,19 @@
         const me = myMember();
         if (!me || !me.chave) { toast("Seu time ainda não está na liga desta sala."); return; }
         /* o documento da sala vence: reconstrói a liga dele, corrigindo
-           qualquer divergência do save local */
+           qualquer divergência do save local; pendentes republicam */
+        crcApplyPendingLocal();
         if (!crcMaterialize(ROOM)) { toast("Não foi possível sincronizar com a sala. Tente de novo."); return; }
         crSave();
+        crcFlushPending();
         crcSchedulePublish();
         showView("career");
         crRender();
       }
       function crcOnRoomUpdate() {
         if (!ROOM || ROOM_KIND !== "career") return;
+        crcFlushPending();
+        crcApplyPendingLocal();
         if (CAREER && CAREER.online && CAREER.online.code === ROOM_CODE) {
           const before = CAREER.phase + "|" + CAREER.gameIdx + "|" + (CAREER.poRound || "");
           crcMaterialize(ROOM);
@@ -7260,13 +8112,14 @@
       async function crcAbandon() {
         if (!crcActive()) return;
         const code = CAREER.online.code;
+        await crcFlushPending();
         try {
           await db.runTransaction(async (tx) => {
             const ref = roomDoc(code, "career");
             const snap = await tx.get(ref);
             if (!snap.exists) return;
             const membros = (snap.data().membros || []).map((m) => m.email === currentUser.email ? Object.assign({}, m, { cpu: true }) : m);
-            tx.update(ref, { membros: membros });
+            tx.update(ref, fsClean({ membros: membros }));
           });
           toast("Você abandonou a temporada — a CPU comanda seu time daqui pra frente e seus resultados continuam valendo.");
           crRender();
@@ -7350,7 +8203,7 @@
               return !cl || cl.email === currentUser.email;
             }).slice(0, count);
             chosen.forEach((c) => { claims[c.name] = { email: currentUser.email, jogo: cacheKey, em: Date.now() }; });
-            tx.update(ref, { celebClaims: claims });
+            tx.update(ref, fsClean({ celebClaims: claims }));
           });
         } catch (e) { chosen = null; }
         CRC_CELEB_INFLIGHT = null;
@@ -7375,7 +8228,7 @@
           if (!snap.exists) return;
           const claims = snap.data().celebClaims || {};
           const next = stripCelebClaimsOf(claims, currentUser.email);
-          if (next) tx.update(ref, { celebClaims: next });
+          if (next) tx.update(ref, fsClean({ celebClaims: next }));
         }).catch(() => {});
       }
 

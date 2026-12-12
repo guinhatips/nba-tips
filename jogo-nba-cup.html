@@ -2163,12 +2163,22 @@
             push("ft", offense, narrate(pick(TXT.ft), shooter) + " Converte " + made + " de " + nShots + ".", made >= 2, shooter.name);
             if (made < nShots) {
               const offReb = Math.random() < 0.22;
-              const rebounder = wpick(offReb ? offRot : defRot, (pl) => (1 + pl.reb * 1.6) * roleF(offReb ? offRot : defRot, pl));
-              stats[(offReb ? offTeam : defTeam).abbr + "|" + rebounder.name].reb++;
+              /* rebote de time (~20% dos erros): a bola sai ou fica
+                 com o time sem dono, como na NBA real — nenhum
+                 jogador é creditado, mas a posse segue o sorteio
+                 de rebote ofensivo acima */
+              if (Math.random() >= 0.20) {
+                const rebounder = wpick(offReb ? offRot : defRot, (pl) => (2.5 + pl.reb * 1.0) * roleF(offReb ? offRot : defRot, pl));
+                stats[(offReb ? offTeam : defTeam).abbr + "|" + rebounder.name].reb++;
+              }
             }
           } else {
             const is3 = Math.random() < Math.max(0.10, Math.min(0.48, 0.10 + shooter.tpm * 0.095));
-            const base = is3 ? 0.34 : 0.465;
+            /* bases calibradas pelos percentuais reais da NBA
+               (2PT ~54%, 3PT ~36%), com o ajuste por rating abaixo;
+               acertar mais = menos erros = menos rebotes, como na
+               vida real, e a pontuação por time fica ~112 */
+            const base = is3 ? 0.36 : 0.53;
             const userAdj = offTeam.isUser ? -diff.shot : (defTeam.isUser ? diff.shot : 0);
             const makeP = Math.max(0.22, Math.min(0.68, base + (effRating(shooter, offTeam.isUser) - 78) * 0.0027 + (offStr - defStr) * 0.0027 + userAdj + (homeSide ? (offense === homeSide ? 0.012 : -0.012) : 0)));
             if (Math.random() < makeP) {
@@ -2191,8 +2201,16 @@
                 push("miss", offense, narrate(pick(TXT.miss), shooter));
               }
               const offReb = Math.random() < 0.24;
-              const rebounder = wpick(offReb ? offRot : defRot, (pl) => (1 + pl.reb * 1.7) * roleF(offReb ? offRot : defRot, pl));
-              stats[(offReb ? offTeam : defTeam).abbr + "|" + rebounder.name].reb++;
+              /* rebote de time (~20% dos erros), igual ao lance
+                 livre: sem crédito a jogador; a posse continua
+                 decidida pelo sorteio de rebote ofensivo. O peso
+                 achatado (2.5 + reb * 1.05) espalha os rebotes
+                 como na NBA real — armadores pegam rebote longo e
+                 o maior reboteiro fica ~13/jogo, não ~20 */
+              if (Math.random() >= 0.20) {
+                const rebounder = wpick(offReb ? offRot : defRot, (pl) => (2.5 + pl.reb * 1.05) * roleF(offReb ? offRot : defRot, pl));
+                stats[(offReb ? offTeam : defTeam).abbr + "|" + rebounder.name].reb++;
+              }
               keepPossession = offReb;
             }
           }

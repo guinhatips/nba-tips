@@ -1,7 +1,7 @@
 {
   "name": "Guinha Tips",
   "short_name": "guinhatips",
-  "description": "Estatísticas da NBA para montar suas apostas: jogos do dia, quintetos prováveis, números de cada jogador, linhas 80%+, classificação, líderes e controle de bilhetes.",
+  "description": "Estatísticas da NBA, jogos do dia, classificação, premiações e o jogo Quem é o jogador? — Guinha Tips.",
   "lang": "pt-BR",
   "dir": "ltr",
   "id": "./?app=guinha-tips",
@@ -44,32 +44,6 @@
       "short_name": "Jogos",
       "description": "Jogos de hoje, quintetos prováveis e desfalques",
       "url": "./#jogos",
-      "icons": [
-        {
-          "sizes": "192x192",
-          "src": "app-icon-guinha-tips-192.png",
-          "type": "image/png"
-        }
-      ]
-    },
-    {
-      "name": "Bilhete do dia",
-      "short_name": "Bilhete",
-      "description": "Bilhete diário com as linhas 80%+ mirando odd 1,80",
-      "url": "./#bilhete-do-dia",
-      "icons": [
-        {
-          "sizes": "192x192",
-          "src": "app-icon-guinha-tips-192.png",
-          "type": "image/png"
-        }
-      ]
-    },
-    {
-      "name": "Nova aposta",
-      "short_name": "Apostar",
-      "description": "Registrar um novo bilhete",
-      "url": "./#nova-aposta",
       "icons": [
         {
           "sizes": "192x192",

@@ -3426,15 +3426,19 @@
               });
               const ligaTeams = TEAM_ABBRS.map((a) => ({ key: a, conf: CR_CONFS.East.includes(a) ? "East" : "West" }))
                 .concat(prontosList.map((m) => ({ key: chaveDe[m.email], conf: m.conf === "West" ? "West" : "East" })));
-              /* tabela gravada compacta [a, b, casa, rodada] para o
-                 documento caber folgado no limite do Firestore mesmo
-                 com 30 jogadores na sala */
-              patch.liga = { jogos: crcBuildFixtures(seed, ligaTeams).map((f) => [f.a, f.b, f.casa, f.r]) };
+              /* tabela gravada como objetos {a, b, casa, r}: o Firestore
+                 não aceita array dentro de array ("Nested arrays are not
+                 supported"), então o formato [a, b, casa, rodada] fazia a
+                 transação de início ser recusada e a sala nunca saía de
+                 "aguardando". Objetos dentro do array são aceitos e o
+                 documento continua cabendo folgado no limite mesmo com
+                 30 jogadores na sala */
+              patch.liga = { jogos: crcBuildFixtures(seed, ligaTeams).map((f) => ({ a: f.a, b: f.b, casa: f.casa, r: f.r })) };
             }
             return patch;
           });
           toast(careerRoom ? "Temporada iniciada! Cada jogador entra pelo botão \"Jogar minha temporada\" na sala." : "Torneio iniciado! Cada jogador entra pelo botão \"Jogar meu torneio\" na sala.");
-        } catch (e) { setRoomMsg(roomError(e)); }
+        } catch (e) { setRoomMsg(roomError(e)); toast(roomError(e)); }
       }
       function finishOnlineDraft() {
         ROOM_MY_TEAM = {

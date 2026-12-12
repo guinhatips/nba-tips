@@ -2090,14 +2090,14 @@
       const STAGE_DIFF = {
         regular: { opp: 0.2, shot: 0.020, ft: 0.038 },
         group: { opp: 0.2, shot: 0.020, ft: 0.038 },
-        playin: { opp: 1.4, shot: 0.030, ft: 0.052 },
-        qf: { opp: 1.4, shot: 0.030, ft: 0.052 },
-        R1: { opp: 1.4, shot: 0.030, ft: 0.052 },
-        sf: { opp: 2.0, shot: 0.036, ft: 0.058 },
-        CSF: { opp: 2.0, shot: 0.036, ft: 0.058 },
-        CF: { opp: 2.6, shot: 0.042, ft: 0.064 },
-        final: { opp: 3.4, shot: 0.050, ft: 0.072 },
-        F: { opp: 3.4, shot: 0.050, ft: 0.072 }
+        playin: { opp: 1.0, shot: 0.026, ft: 0.047 },
+        qf: { opp: 1.0, shot: 0.026, ft: 0.047 },
+        R1: { opp: 1.0, shot: 0.026, ft: 0.047 },
+        sf: { opp: 1.5, shot: 0.031, ft: 0.052 },
+        CSF: { opp: 1.5, shot: 0.031, ft: 0.052 },
+        CF: { opp: 1.9, shot: 0.035, ft: 0.057 },
+        final: { opp: 2.5, shot: 0.042, ft: 0.064 },
+        F: { opp: 2.5, shot: 0.042, ft: 0.064 }
       };
       function stageDiff(stage) { return STAGE_DIFF[stage] || STAGE_DIFF.regular; }
       function teamStrength(team, stage) {

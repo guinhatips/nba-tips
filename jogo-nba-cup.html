@@ -1670,14 +1670,15 @@
         const usedTeams = new Set();
         const usedNames = new Set(DRAFT.picks.map((p) => p.name));
         const pool = [];
-        /* DIFICULDADE DO DRAFT bem maior (pedido do Guinha): peso quase
-           plano (expoente 0,15 — titular e reserva têm chance parecida de
-           aparecer) e penalidade forte por faixa de nota: craque 90+ tem
-           só 22% da chance normal, 87+ tem 45% e 84+ tem 70%. Além disso
-           o grupo tem TETO de estrelas: no máximo 1 jogador nota 86+ e
-           no máximo 2 jogadores nota 82+ por grupo de 10 — montar um
-           supertime pescando só estrela ficou bem mais difícil */
-        const weight = (p) => Math.pow(Math.max(1, p.rating - 58), 0.15) * (p.rating >= 90 ? 0.22 : p.rating >= 87 ? 0.45 : p.rating >= 84 ? 0.7 : 1);
+        /* DIFICULDADE DO DRAFT afrouxada um pouco (pedido do Guinha):
+           peso com expoente 0,30 (jogador melhor aparece mais) e
+           penalidade mais leve por faixa de nota: craque 90+ tem 38%
+           da chance normal, 87+ tem 62% e 84+ tem 85%. Além disso o
+           grupo tem TETO de estrelas: no máximo 2 jogadores nota 86+ e
+           no máximo 3 jogadores nota 82+ por grupo de 10 — pegar
+           jogador bom ficou mais fácil, mas montar supertime pescando
+           só estrela continua difícil */
+        const weight = (p) => Math.pow(Math.max(1, p.rating - 58), 0.30) * (p.rating >= 90 ? 0.38 : p.rating >= 87 ? 0.62 : p.rating >= 84 ? 0.85 : 1);
         const eliteInPool = () => pool.filter((p) => p.rating >= 86).length;
         const strongInPool = () => pool.filter((p) => p.rating >= 82).length;
         /* sala online: atleta já reservado por OUTRO jogador (draftClaims)
@@ -1689,8 +1690,8 @@
             if (!relaxTeam && usedTeams.has(a)) return;
             TEAMS[a].players.forEach((p) => {
               if (p.pos !== pos || usedNames.has(p.name) || (blockedNames && blockedNames.has(p.name)) || pool.some((q) => q.name === p.name)) return;
-              if (!relaxCap && p.rating >= 86 && eliteInPool() >= 1) return;
-              if (!relaxCap && p.rating >= 82 && strongInPool() >= 2) return;
+              if (!relaxCap && p.rating >= 86 && eliteInPool() >= 2) return;
+              if (!relaxCap && p.rating >= 82 && strongInPool() >= 3) return;
               c.push(p);
             });
           });
